@@ -2139,7 +2139,7 @@ async function applyCustomQuality(rawHeight) {
       showToast('Checking ' + height + 'p audio…');
       const resolved = await api('/api/resolvers/resolve', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...ctx.resolver, preferred_height: height })
+        body: JSON.stringify({ ...ctx.resolver, title: ctx.item?.title, type: ctx.item?.type, year: ctx.item?.year, preferred_height: height })
       });
       if (!isCurrent()) return;
       for (const s of mapResolvedStreamsToSources(resolved)) {

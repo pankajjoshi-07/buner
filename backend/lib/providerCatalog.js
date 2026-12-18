@@ -1263,7 +1263,7 @@ async function resolveHdCompanionStreams({ title, type = 'movie', year = null, s
     try {
       const res = await Promise.race([
         resolveMedia({ ...baseInput, selected_server: serverId }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 7500))
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 18000))
       ]);
       const list = Array.isArray(res?.streams) ? res.streams : [];
       return list
@@ -1287,11 +1287,12 @@ async function resolveHdCompanionStreams({ title, type = 'movie', year = null, s
   ]);
 
   const combined = [...cinezoStreams, ...embed2Streams];
-  return setCached(cacheKey, {
+  const payload = {
     tmdbId: match.tmdbId,
     tmdbTitle: match.title,
     streams: combined
-  });
+  };
+  return combined.length > 0 ? setCached(cacheKey, payload) : payload;
 }
 
 module.exports = {

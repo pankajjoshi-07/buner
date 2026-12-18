@@ -427,25 +427,34 @@ async function getTabCatalog(tabName = 'Home', page = 1) {
     if (key === 'series' || key === 'tv') {
       filterRequests.push(
         { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' },
+        { channelId: 2, page: pageNum + 1, perPage: 50, sort: 'Hottest', country: 'India' },
         { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', classify: 'Hindi' },
         { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest' },
+        { channelId: 2, page: pageNum + 1, perPage: 50, sort: 'Hottest' },
         { channelId: 2, page: pageNum, perPage: 50, sort: 'Latest' }
       );
     } else if (key === 'hindi') {
       filterRequests.push(
         { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', classify: 'Hindi' },
-        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', classify: 'Hindi' }
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', classify: 'Hindi' },
+        { channelId: 2, page: pageNum + 1, perPage: 50, sort: 'Hottest', classify: 'Hindi' },
+        { channelId: 1, page: pageNum + 1, perPage: 50, sort: 'Hottest', classify: 'Hindi' }
       );
     } else if (key === 'indian') {
       filterRequests.push(
         { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' },
-        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' }
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' },
+        { channelId: 2, page: pageNum + 1, perPage: 50, sort: 'Hottest', country: 'India' },
+        { channelId: 1, page: pageNum + 1, perPage: 50, sort: 'Hottest', country: 'India' }
       );
     } else if (key === 'movies' || key === 'movie') {
       filterRequests.push(
         { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' },
+        { channelId: 1, page: pageNum + 1, perPage: 50, sort: 'Hottest', country: 'India' },
         { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', classify: 'Hindi' },
+        { channelId: 1, page: pageNum + 1, perPage: 50, sort: 'Hottest', classify: 'Hindi' },
         { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest' },
+        { channelId: 1, page: pageNum + 1, perPage: 50, sort: 'Hottest' },
         { channelId: 1, page: pageNum, perPage: 50, sort: 'Latest' }
       );
     } else if (key === 'anime') {

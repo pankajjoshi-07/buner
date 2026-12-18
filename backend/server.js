@@ -942,7 +942,7 @@ async function handleApi(req, res, urlObj) {
           try {
             const r = await Promise.race([
               resolverRuntime.resolveMedia(input),
-              new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))
+              new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))
             ]);
             return (r?.streams || [])
               .filter((s) => s && s.url)
