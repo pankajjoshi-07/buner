@@ -466,25 +466,50 @@ async function searchCatalog(query, page = 1) {
   const cached = getCached(cacheKey);
   if (cached) return cached;
 
-  const data = await mbRequest('POST', '/wefeed-mobile-bff/subject-api/search/v2', [['host', 'moviebox.ph']], {
-    page: pageNum,
-    perPage: 20,
-    keyword: q
-  });
+  try {
+    const data = await mbRequest('POST', '/wefeed-mobile-bff/subject-api/search/v2', [['host', 'moviebox.ph']], {
+      page: pageNum,
+      perPage: 20,
+      keyword: q
+    });
 
-  const seen = new Set();
-  const items = [];
-  for (const group of data?.results || []) {
-    for (const sub of group?.subjects || []) {
-      const norm = normalizeSubject(sub, 'Movie', false);
-      if (norm && !seen.has(norm.subjectId)) {
-        seen.add(norm.subjectId);
-        items.push(norm);
+    const seen = new Set();
+    const items = [];
+    for (const group of data?.results || []) {
+      for (const sub of group?.subjects || []) {
+        const norm = normalizeSubject(sub, 'Movie', false);
+        if (norm && !seen.has(norm.subjectId)) {
+          seen.add(norm.subjectId);
+          items.push(norm);
+        }
       }
     }
-  }
 
-  return setCached(cacheKey, { items, pager: data?.pager || null });
+    return setCached(cacheKey, { items, pager: data?.pager || null });
+  } catch (err) {
+    const cleanQ = q.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const tabBatches = await Promise.all([
+      getTabCatalog('Home', 1).catch(() => ({ items: [] })),
+      getTabCatalog('Series', 1).catch(() => ({ items: [] })),
+      getTabCatalog('Movies', 1).catch(() => ({ items: [] }))
+    ]);
+    const seen = new Set();
+    const matched = [];
+    for (const batch of tabBatches) {
+      for (const it of batch.items || []) {
+        if (!it || seen.has(it.subjectId)) continue;
+        const t = String(it.title || '').toLowerCase();
+        if (t.includes(cleanQ) || (cleanQ && cleanQ.split(' ').every((w) => t.includes(w)))) {
+          seen.add(it.subjectId);
+          matched.push(it);
+        }
+      }
+    }
+    if (matched.length > 0) {
+      return setCached(cacheKey, { items: matched, pager: null });
+    }
+    throw err;
+  }
 }
 
 function buildSeasonsFromSeasonInfo(subjectId, seasonInfo, isShortTv) {
@@ -601,7 +626,12 @@ async function getItemDetails(rawSubjectId) {
     : [];
   item.dubs = Array.isArray(detail?.dubs)
     ? detail.dubs
-        .filter((d) => d && d.subjectId && d.lanName)
+        .filter((d) => {
+          if (!d || !d.subjectId || !d.lanName) return false;
+          const label = String(d.lanName).trim();
+          if (/\bsub\b/i.test(label) && !/\bdub\b/i.test(label) && !d.original) return false;
+          return true;
+        })
         .map((d) => ({
           id: `mb-${d.subjectId}`,
           subjectId: String(d.subjectId),

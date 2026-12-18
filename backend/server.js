@@ -920,7 +920,13 @@ async function handleApi(req, res, urlObj) {
                 ? { season: Math.max(1, Number(body.season) || 1), episode: Math.max(1, Number(body.episode) || 1) }
                 : {})
             });
-            return (resMb?.streams || []).filter((s) => s && s.url);
+            const tag = String(hit.title || '').match(/\[([a-zA-Z -]{2,28})\](?:\s*(?:S\d|Season\s*\d).*)?\s*$/i)?.[1]?.trim() || '';
+            return (resMb?.streams || [])
+              .filter((s) => s && s.url)
+              .map((s) => ({
+                ...s,
+                ...(tag && !s.audioLanguage ? { audioLanguage: tag } : {})
+              }));
           } catch {
             return [];
           }
@@ -928,8 +934,12 @@ async function handleApi(req, res, urlObj) {
 
         const [mbStreams, cinezoStreams, embed2Streams] = await Promise.all([
           mbTask,
-          tryFast({ ...body, selected_server: 'cinezo' }, '1080p', 'cinezo HD'),
-          tryFast({ ...body, selected_server: '2embed' }, '720p', '2embed HD')
+          tryFast({ ...body, selected_server: 'cinezo' }, '1080p', 'cinezo HD').then((list) =>
+            list.map((s) => ({ ...s, companion: true }))
+          ),
+          tryFast({ ...body, selected_server: '2embed' }, '720p', '2embed HD').then((list) =>
+            list.map((s) => ({ ...s, companion: true }))
+          )
         ]);
         const fastCombined = [...mbStreams, ...cinezoStreams, ...embed2Streams];
         if (fastCombined.length > 0) {
@@ -1315,6 +1325,31 @@ async function handleApi(req, res, urlObj) {
       history: db.history,
       downloads: db.downloads
     });
+    return;
+  }
+
+  if (method === 'GET' && pathname === '/api/items/dubs') {
+    const id = String(searchParams.get('id') || '').trim();
+    const titleParam = String(searchParams.get('title') || '').trim();
+    const typeParam = String(searchParams.get('type') || 'movie').trim().toLowerCase();
+    try {
+      if (id.startsWith('mb-')) {
+        const det = await movieboxCatalog.getItemDetails(id);
+        sendJson(res, 200, { dubs: det?.dubs || [] });
+        return;
+      }
+      let title = titleParam;
+      let type = typeParam;
+      if (!title && id.startsWith('tmdb-')) {
+        const det = await providerCatalog.getItemDetails(id).catch(() => null);
+        title = det?.title || '';
+        type = det?.type || type;
+      }
+      const data = await providerCatalog.findDubsForTitle(title, type);
+      sendJson(res, 200, { dubs: data.dubs || [] });
+    } catch {
+      sendJson(res, 200, { dubs: [] });
+    }
     return;
   }
 

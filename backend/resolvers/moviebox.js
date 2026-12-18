@@ -9,7 +9,7 @@
   const RESOURCE_VERSION_ONE_VERSION_FOUR_ENABLED = false;
   const RESOURCE_VERSION_ONE_ENABLED = true;
   const PLAY_INFO_VERSION_TWO_ENABLED = true;
-  const H5_FALLBACK_ENABLED = false;
+  const H5_FALLBACK_ENABLED = true;
   const SESSION_BOOTSTRAP_PATH = "/wefeed-mobile-bff/tab-operating";
   const VERSION_ONE_SESSION_BOOTSTRAP_PATH = "/wefeed-mobile-bff/subject-api/bottom-tab";
   const PLAY_INFO_VERSION_ONE_PATH = "/wefeed-mobile-bff/subject-api/play-info";

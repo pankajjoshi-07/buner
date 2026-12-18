@@ -938,6 +938,7 @@ function mapResolvedStreamsToSources(resolved) {
         isMp4,
         isHls,
         isDash,
+        companion: Boolean(st.companion),
         audioLanguage: sourceAudio(st)?.key || '',
         streamId: st.id || '',
         url: apiUrl(st.proxyUrl || st.url)
@@ -1075,14 +1076,21 @@ function dubLabel(dub) {
 }
 
 function currentAudioLabel(ctx) {
-  const label = ctx.item?.audioLanguage || ctx.title?.match(/\[([a-zA-Z -]{2,28})\]\s*$/)?.[1];
+  const label = ctx.item?.audioLanguage || ctx.title?.match(/\[([a-zA-Z -]{2,28})\](?:\s*(?:S\d|Season\s*\d).*)?\s*$/i)?.[1];
   return label && !/^(hd|cam|sd|web|dual audio)$/i.test(label) ? label : 'Default';
+}
+
+function isAudioDubEntry(dub) {
+  if (!dub?.id || !dub?.lanName) return false;
+  const label = String(dub.lanName).trim();
+  if (/\bsub\b/i.test(label) && !/\bdub\b/i.test(label) && !dub.original) return false;
+  return true;
 }
 
 function collectDubs(ctx, extra = []) {
   const all = new Map();
   for (const dub of [...(ctx.dubs || []), ...extra, ...(ctx.item?.dubs || [])]) {
-    if (dub?.id && dub.lanName) all.set(dub.id, dub);
+    if (isAudioDubEntry(dub)) all.set(dub.id, dub);
   }
   if (all.size && ctx.itemId && !all.has(ctx.itemId)) {
     all.set(ctx.itemId, { id: ctx.itemId, lanName: currentAudioLabel(ctx) });
@@ -1093,12 +1101,24 @@ function collectDubs(ctx, extra = []) {
 async function loadPlayerAudio(ctx) {
   collectDubs(ctx);
   renderPlayerAudio(ctx);
-  // Direct play and Continue Watching can provide only a catalog summary.
-  if (!ctx.item || !/^mb-/.test(ctx.itemId) || ctx.dubs.length || Array.isArray(ctx.item.dubs)) return;
+  if (!ctx.item || ctx.dubs.length > 1) return;
   try {
-    const res = await api('/api/items/' + encodeURIComponent(ctx.itemId));
-    if (state.playingContext !== ctx) return;
-    collectDubs(ctx, res.item?.dubs || []);
+    let fetchedDubs = [];
+    if (/^mb-/.test(ctx.itemId)) {
+      const res = await api('/api/items/' + encodeURIComponent(ctx.itemId));
+      fetchedDubs = res.item?.dubs || [];
+    } else if (/^tmdb-/.test(ctx.itemId) && ctx.item.title) {
+      const qs = new URLSearchParams({
+        id: ctx.itemId,
+        title: ctx.item.title,
+        type: ctx.item.type || 'movie'
+      });
+      const res = await api('/api/items/dubs?' + qs.toString());
+      fetchedDubs = res.dubs || [];
+    }
+    if (state.playingContext !== ctx || !fetchedDubs.length) return;
+    collectDubs(ctx, fetchedDubs);
+    syncStreamAudio(ctx, false);
     renderPlayerAudio(ctx);
   } catch { /* Embedded tracks are still available without catalog details. */ }
 }
@@ -1391,7 +1411,14 @@ function streamAudioTracks() {
     try {
       tracks = dash.getTracksFor('audio') || [];
       const current = dash.getCurrentTrackFor('audio');
-      active = tracks.findIndex(t => t === current || (current && t.id != null && t.id === current.id));
+      active = tracks.findIndex(
+        t =>
+          t === current ||
+          (current &&
+            ((t.id != null && t.id === current.id) ||
+              (t.index != null && t.index === current.index) ||
+              (t.lang && t.lang === current.lang)))
+      );
       enable = i => dash.setCurrentTrack(tracks[i]);
     } catch { return []; }
   } else {
@@ -1485,6 +1512,7 @@ async function switchPlayerAudio() {
     ctx.rejectedAudio = null;
     try {
       choice.track.enable();
+      showToast(`Switched audio to ${choice.label}`);
     } catch {
       ctx.trackPreference = previous;
       showToast('This audio track could not be selected.');
@@ -1516,25 +1544,31 @@ async function switchPlayerAudio() {
     }
     const source = ctx.sources?.find(s => s.url === ctx.streamUrl);
     const height = source?.height || parseStreamHeight(source?.quality || source?.label);
+    const isCompanionStream = Boolean(source?.companion || adaptiveSource(source || {}));
     const next = await preparePlayer(item, ctx.seasonNumber, episode, 0, height);
     if (request !== playerRequest || state.playingContext !== ctx) return;
     ctx.dubAudioByLang = { ...(ctx.dubAudioByLang || {}), ...(next.dubAudioByLang || {}) };
-    if (source?.companion && height >= 720) {
-      const langKey = audioKey(dub.lanCode) || audioKey(dubLabel(dub));
-      const newDubSrc = next.dubAudioByLang?.[langKey] || (next.streamUrl ? { key: langKey, label: dubLabel(dub), url: next.streamUrl } : null);
-      if (newDubSrc?.url) {
-        ctx.trackPreference = { key: langKey, label: dubLabel(dub) };
-        ctx.dubSelected = true;
-        attachDubSyncAudio(ctx, newDubSrc);
-        ctx.audioBusy = false;
-        renderPlayerAudio(ctx);
-        showToast(`${dubLabel(dub)} synced on ${height}p video`);
-        return;
-      }
+    const langKey = audioKey(dub.lanCode) || audioKey(dubLabel(dub));
+    const directDub = (next.sources || []).find(s => !s.companion && !adaptiveSource(s) && s.url);
+    if (isCompanionStream && height >= 720 && directDub?.url) {
+      const newDubSrc = { key: langKey, label: dubLabel(dub), url: directDub.url };
+      ctx.dubAudioByLang[langKey] = newDubSrc;
+      ctx.trackPreference = { key: langKey, label: dubLabel(dub) };
+      ctx.dubSelected = true;
+      attachDubSyncAudio(ctx, newDubSrc);
+      ctx.audioBusy = false;
+      renderPlayerAudio(ctx);
+      showToast(`${dubLabel(dub)} synced on ${height}p video`);
+      return;
+    }
+    if (!directDub?.url) {
+      const nativeStream = (next.sources || []).find(s => !s.companion && s.url);
+      if (nativeStream?.url) next.streamUrl = nativeStream.url;
     }
     const video = els.videoPlayer;
     next.dubs = ctx.dubs;
     next.dubSelected = true;
+    next.trackPreference = langKey ? { key: langKey, label: dubLabel(dub) } : null;
     next.dubAudioByLang = ctx.dubAudioByLang;
     next.resumeAt = video.currentTime || ctx.pendingSeek || 0;
     next.keepPaused = video.paused;
@@ -1757,7 +1791,8 @@ function loadStreamSource(streamUrl, resumeAt = 0) {
     state.dashInstance = dash;
     dash.updateSettings({
       streaming: {
-        abr: { autoSwitchBitrate: { video: true } }
+        abr: { autoSwitchBitrate: { video: true } },
+        buffer: { fastSwitchEnabled: true }
       }
     });
     const language = wantedAudio(ctx)?.key;

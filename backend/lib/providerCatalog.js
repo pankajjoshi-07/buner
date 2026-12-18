@@ -441,6 +441,61 @@ async function getTmdbSearchRank() {
   };
 }
 
+async function findDubsForTitle(title, type = 'movie') {
+  const cleaned = cleanMatchTitle(title);
+  if (!cleaned) return { dubs: [] };
+  const isSeries = type === 'series' || type === 'tv';
+  const cacheKey = `dubs:${isSeries ? 'tv' : 'movie'}:${cleaned.toLowerCase()}`;
+  const cached = getCached(cacheKey);
+  if (cached) return cached;
+
+  const wantedType = isSeries ? 'series' : 'movie';
+  const lowerClean = cleaned.toLowerCase();
+  let hits = [];
+  try {
+    const search = await movieboxCatalog.searchCatalog(cleaned, 1);
+    hits = Array.isArray(search?.items) ? search.items : [];
+  } catch {
+    return { dubs: [] };
+  }
+
+  const exactHits = hits.filter(
+    (it) => it && it.type === wantedType && cleanMatchTitle(it.title).toLowerCase() === lowerClean
+  );
+  const pool = exactHits.length ? exactHits : hits.filter((it) => it && it.type === wantedType);
+  const primary = pool[0] || hits[0];
+  if (!primary) return setCached(cacheKey, { dubs: [] });
+
+  const dubsMap = new Map();
+  const seenLangs = new Set();
+  const addDub = (d) => {
+    if (!d?.id || !d?.lanName) return;
+    const langKey = String(d.lanCode || d.lanName).trim().toLowerCase();
+    if (dubsMap.has(d.id) || seenLangs.has(langKey)) return;
+    seenLangs.add(langKey);
+    dubsMap.set(d.id, d);
+  };
+  try {
+    const det = await movieboxCatalog.getItemDetails(primary.id);
+    for (const d of det?.dubs || []) addDub(d);
+  } catch {}
+
+  for (const hit of exactHits) {
+    if (!hit?.id) continue;
+    const tagMatch = String(hit.title || '').match(/\[([a-zA-Z -]{2,28})\](?:\s*(?:S\d|Season\s*\d).*)?\s*$/i);
+    const lanName = tagMatch ? `${tagMatch[1].trim()} dub` : 'Original Audio';
+    addDub({
+      id: hit.id,
+      subjectId: hit.subjectId || hit.id.replace(/^mb-/, ''),
+      lanName,
+      lanCode: /^hindi$/i.test(tagMatch?.[1]?.trim() || '') ? 'hi' : /^tamil$/i.test(tagMatch?.[1]?.trim() || '') ? 'ta' : /^telugu$/i.test(tagMatch?.[1]?.trim() || '') ? 'te' : tagMatch ? '' : 'en',
+      original: !tagMatch
+    });
+  }
+
+  return setCached(cacheKey, { dubs: Array.from(dubsMap.values()) });
+}
+
 async function getTmdbDetails(id, resolverProvider = '67movies') {
   const match = String(id || '').match(/^tmdb-(movie|tv)-(\d+)$/);
   if (!match) throw new Error('Invalid TMDB item ID');
@@ -1247,6 +1302,7 @@ module.exports = {
   getTmdbFilterOptions,
   getTmdbRankings,
   getTmdbSearchRank,
+  findDubsForTitle,
   getItemDetails,
   resolveHdCompanionStreams
 };
