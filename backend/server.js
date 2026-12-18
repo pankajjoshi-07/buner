@@ -57,6 +57,48 @@ function pruneProxySessions() {
   }
 }
 
+const RESOLVE_CACHE_TTL_MS = 5 * 60 * 1000;
+const resolveCache = new Map();
+
+function getResolveCacheKey(body = {}) {
+  return [
+    String(body.provider || '').toLowerCase(),
+    String(body.ref || body.detailPath || '').trim(),
+    Number(body.season || 0) || 0,
+    Number(body.episode || 0) || 0,
+    String(body.selected_server || '').toLowerCase(),
+    Number(body.preferred_height || 0) || 0
+  ].join('|');
+}
+
+function getCachedResolve(key) {
+  const entry = resolveCache.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > RESOLVE_CACHE_TTL_MS) {
+    resolveCache.delete(key);
+    return null;
+  }
+  return entry.payload;
+}
+
+function setCachedResolve(key, payload) {
+  if (!payload || !Array.isArray(payload.streams) || payload.streams.length === 0) return payload;
+  if (resolveCache.size >= 300) {
+    const oldest = resolveCache.keys().next().value;
+    if (oldest) resolveCache.delete(oldest);
+  }
+  resolveCache.set(key, { payload, cachedAt: Date.now() });
+  return payload;
+}
+
+function attachFreshProxyUrls(streams) {
+  return (Array.isArray(streams) ? streams : []).map((stream) => {
+    if (!stream || !isSafeMediaUrl(stream.url)) return stream;
+    const proxyUrl = registerProxySession(stream.url, stream.headers, stream.type, stream.downloadable);
+    return { ...stream, proxyUrl };
+  });
+}
+
 function registerProxySession(streamUrl, headers, streamType = '', downloadable = true) {
   pruneProxySessions();
   const token = crypto.randomBytes(12).toString('hex');
@@ -935,14 +977,24 @@ async function handleApi(req, res, urlObj) {
   if (method === 'POST' && pathname === '/api/resolvers/resolve') {
     const body = await readJsonBody(req);
     const providerId = String(body.provider || '').toLowerCase();
+    const resolveKey = getResolveCacheKey(body);
+    const cachedResolve = getCachedResolve(resolveKey);
+    if (cachedResolve) {
+      sendJson(res, 200, {
+        ...cachedResolve,
+        cached: true,
+        streams: attachFreshProxyUrls(cachedResolve.rawStreams || cachedResolve.streams)
+      });
+      return;
+    }
     try {
       let result = null;
       if (providerId === '67movies' && !body.selected_server) {
-        const tryFast = async (input, defaultQuality, serverTag) => {
+        const tryFast = async (input, defaultQuality, serverTag, timeoutMs = 15000) => {
           try {
             const r = await Promise.race([
               resolverRuntime.resolveMedia(input),
-              new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 15000))
+              new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs))
             ]);
             return (r?.streams || [])
               .filter((s) => s && s.url)
@@ -971,12 +1023,15 @@ async function handleApi(req, res, urlObj) {
             const wantedType = String(body.ref || '').startsWith('tv/') ? 'series' : 'movie';
             const hit = search.items.find((x) => x.type === wantedType) || search.items[0];
             if (!hit?.resolver) return [];
-            const resMb = await resolverRuntime.resolveMedia({
-              ...hit.resolver,
-              ...(wantedType === 'series'
-                ? { season: Math.max(1, Number(body.season) || 1), episode: Math.max(1, Number(body.episode) || 1) }
-                : {})
-            });
+            const resMb = await Promise.race([
+              resolverRuntime.resolveMedia({
+                ...hit.resolver,
+                ...(wantedType === 'series'
+                  ? { season: Math.max(1, Number(body.season) || 1), episode: Math.max(1, Number(body.episode) || 1) }
+                  : {})
+              }),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4500))
+            ]);
             const tag = String(hit.title || '').match(/\[([a-zA-Z -]{2,28})\](?:\s*(?:S\d|Season\s*\d).*)?\s*$/i)?.[1]?.trim() || '';
             return (resMb?.streams || [])
               .filter((s) => s && s.url)
@@ -991,10 +1046,10 @@ async function handleApi(req, res, urlObj) {
 
         const [mbStreams, cinezoStreams, embed2Streams] = await Promise.all([
           mbTask,
-          tryFast({ ...body, selected_server: 'cinezo' }, '1080p', 'cinezo HD').then((list) =>
+          tryFast({ ...body, selected_server: 'cinezo' }, '1080p', 'cinezo HD', 15000).then((list) =>
             list.map((s) => ({ ...s, companion: true }))
           ),
-          tryFast({ ...body, selected_server: '2embed' }, '720p', '2embed HD').then((list) =>
+          tryFast({ ...body, selected_server: '2embed' }, '720p', '2embed HD', 2500).then((list) =>
             list.map((s) => ({ ...s, companion: true }))
           )
         ]);
@@ -1018,13 +1073,11 @@ async function handleApi(req, res, urlObj) {
       if (rawStreams.length > 0 && playableStreams.length === 0 && (providerId === 'moviebox' || providerId === 'moviebox_shorttv')) {
         throw new Error('Upstream MovieBox CDN blocked from server IP');
       }
-      const streams = (playableStreams.length ? playableStreams : rawStreams)
-        .map((stream) => {
-          if (!stream || !isSafeMediaUrl(stream.url)) return stream;
-          const proxyUrl = registerProxySession(stream.url, stream.headers, stream.type, stream.downloadable);
-          return { ...stream, proxyUrl };
-        });
-      sendJson(res, 200, { ...result, streams });
+      const finalRaw = playableStreams.length ? playableStreams : rawStreams;
+      const streams = attachFreshProxyUrls(finalRaw);
+      const outPayload = { ...result, streams };
+      setCachedResolve(resolveKey, { ...result, rawStreams: finalRaw, streams });
+      sendJson(res, 200, outPayload);
     } catch (err) {
       if (String(body.provider || '').toLowerCase() === 'moviebox_shorttv') {
         try {
@@ -1073,17 +1126,15 @@ async function handleApi(req, res, urlObj) {
               resolveMedia: (input) => resolverRuntime.resolveMedia(input)
             });
             if (Array.isArray(hd?.streams) && hd.streams.length > 0) {
-              const streams = hd.streams.map((stream) => {
-                if (!stream || !isSafeMediaUrl(stream.url)) return stream;
-                const proxyUrl = registerProxySession(stream.url, stream.headers, stream.type, stream.downloadable);
-                return { ...stream, proxyUrl };
-              });
-              sendJson(res, 200, {
+              const streams = attachFreshProxyUrls(hd.streams);
+              const outPayload = {
                 provider: '67movies',
                 title: hd.tmdbTitle || title,
                 mode: 'hd_fallback',
                 streams
-              });
+              };
+              setCachedResolve(resolveKey, { ...outPayload, rawStreams: hd.streams });
+              sendJson(res, 200, outPayload);
               return;
             }
           }

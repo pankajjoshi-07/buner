@@ -270,6 +270,86 @@ function normalizeApiResponse(data) {
   return data;
 }
 
+const clientCache = {
+  details: new Map(),
+  resolve: new Map(),
+  TTL_MS: 3 * 60 * 1000
+};
+
+function getFreshCacheEntry(map, key) {
+  const entry = map.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > clientCache.TTL_MS) {
+    map.delete(key);
+    return null;
+  }
+  return entry.promise;
+}
+
+function fetchItemDetailsCached(itemId) {
+  const id = String(itemId || '');
+  if (!id) return Promise.resolve(null);
+  const existing = getFreshCacheEntry(clientCache.details, id);
+  if (existing) return existing;
+  const p = api('/api/items/' + encodeURIComponent(id)).catch((err) => {
+    clientCache.details.delete(id);
+    throw err;
+  });
+  clientCache.details.set(id, { ts: Date.now(), promise: p });
+  return p;
+}
+
+function getClientResolveKey(body = {}) {
+  return [
+    String(body.provider || '').toLowerCase(),
+    String(body.ref || body.detailPath || '').trim(),
+    Number(body.season || 0) || 0,
+    Number(body.episode || 0) || 0,
+    String(body.selected_server || '').toLowerCase(),
+    Number(body.preferred_height || 0) || 0
+  ].join('|');
+}
+
+function resolveStreamCached(body) {
+  const key = getClientResolveKey(body);
+  const existing = getFreshCacheEntry(clientCache.resolve, key);
+  if (existing) return existing;
+  const p = api('/api/resolvers/resolve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+    .then((res) => {
+      if (!res?.streams?.length) clientCache.resolve.delete(key);
+      return res;
+    })
+    .catch((err) => {
+      clientCache.resolve.delete(key);
+      throw err;
+    });
+  clientCache.resolve.set(key, { ts: Date.now(), promise: p });
+  return p;
+}
+
+function prefetchPlayable(item, seasonNumber = null, episode = null) {
+  if (!item || !item.id) return;
+  const resolver =
+    episode?.resolver ||
+    (item.resolver && item.type === 'series'
+      ? { ...item.resolver, season: seasonNumber || item.resolver.season || 1, episode: episode?.number || item.resolver.episode || 1 }
+      : item.resolver);
+  if (resolver) {
+    const body = { ...resolver, title: item.title, type: item.type, year: item.year };
+    if (state.preferredHeight && !body.preferred_height) {
+      body.preferred_height = Number(state.preferredHeight);
+    }
+    resolveStreamCached(body).catch(() => {});
+  }
+  if (/^(?:mb|tmdb|9a|ap|rs|dr)-/.test(item.id) && (!item.seasons || !item.seasons.length)) {
+    fetchItemDetailsCached(item.id).catch(() => {});
+  }
+}
+
 async function api(url, options = {}) {
   const res = await fetch(apiUrl(url), options);
   const data = await res.json().catch(() => ({}));
@@ -488,6 +568,7 @@ function renderHero() {
   document.getElementById('heroPlayBtn').addEventListener('click', () => playItem(featured));
   document.getElementById('heroInfoBtn').addEventListener('click', () => openDetails(featured));
   document.getElementById('heroListBtn').addEventListener('click', () => toggleWatchlist(featured.id));
+  prefetchPlayable(featured);
 }
 
 function renderContinueWatching() {
@@ -614,6 +695,12 @@ function renderCatalogGrid() {
       imgEl.src = fallbackPoster;
     });
 
+    let hoverTimer = null;
+    card.addEventListener('pointerenter', () => {
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => prefetchPlayable(item), 120);
+    });
+    card.addEventListener('pointerleave', () => clearTimeout(hoverTimer));
     card.addEventListener('click', () => openDetails(item));
     els.catalogGrid.appendChild(card);
   }
@@ -800,12 +887,15 @@ async function openDetails(item) {
   els.addEpisodeForm.reset();
   els.addEpStatus.textContent = '';
   els.detailModal.classList.remove('hidden');
+  prefetchPlayable(item);
 
   if (/^(?:mb|tmdb|9a|ap|rs|dr)-/.test(String(item.id || '')) && (!item.seasons || item.seasons.length === 0)) {
     try {
-      const res = await api(`/api/items/${encodeURIComponent(item.id)}`);
+      const res = await fetchItemDetailsCached(item.id);
       if (res.item && state.selectedItem?.id === item.id) {
         applyDetailFields(res.item);
+        const ep1 = res.item.seasons?.[0]?.episodes?.[0];
+        if (ep1) prefetchPlayable(res.item, res.item.seasons[0].season, ep1);
       }
     } catch {
       // Keep summary details if full lookup fails
@@ -993,9 +1083,7 @@ async function preparePlayer(item, seasonNumber, episode, resumeAt, preferredHei
       body.preferred_height = Number(preferredHeight || state.preferredHeight);
     }
     try {
-      const resolved = await api('/api/resolvers/resolve', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-      });
+      const resolved = await resolveStreamCached(body);
       const mapped = mapResolvedStreamsToSources(resolved);
       if (mapped.length) {
         sources = mapped;
@@ -1047,8 +1135,9 @@ async function playItem(item, seasonNumber = null, episode = null, resumeAt = 0)
   }
   try {
     if (item.type === 'series' && !item.seasons?.length && /^(?:mb|tmdb|9a|ap|rs|dr)-/.test(item.id)) {
+      if (item.resolver) prefetchPlayable(item);
       showToast('Loading episodes...');
-      const res = await api('/api/items/' + encodeURIComponent(item.id));
+      const res = await fetchItemDetailsCached(item.id);
       if (request !== playerRequest) return;
       item = res.item || item;
     }
@@ -2258,6 +2347,9 @@ function openPlayer(ctx) {
   loadPlayerAudio(ctx);
   if (starting) els.playerModal.focus({ preventScroll: true });
   enrichPlayerWithHdStreams(ctx);
+  if (ctx.nextCtx?.episode) {
+    prefetchPlayable(ctx.item, ctx.nextCtx.seasonNumber, ctx.nextCtx.episode);
+  }
 
   const subId = ctx.subjectId || ctx.item?.subjectId || '';
   const stId = ctx.resolvedStreamId || '';

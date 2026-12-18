@@ -1259,11 +1259,11 @@ async function resolveHdCompanionStreams({ title, type = 'movie', year = null, s
     ...(isSeries ? { season: Math.max(1, Number(season) || 1), episode: Math.max(1, Number(episode) || 1) } : {})
   };
 
-  const tryServer = async (serverId, defaultQualityLabel) => {
+  const tryServer = async (serverId, defaultQualityLabel, timeoutMs = 16000) => {
     try {
       const res = await Promise.race([
         resolveMedia({ ...baseInput, selected_server: serverId }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 18000))
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), timeoutMs))
       ]);
       const list = Array.isArray(res?.streams) ? res.streams : [];
       return list
@@ -1282,8 +1282,8 @@ async function resolveHdCompanionStreams({ title, type = 'movie', year = null, s
   };
 
   const [cinezoStreams, embed2Streams] = await Promise.all([
-    tryServer('cinezo', '1080p'),
-    tryServer('2embed', '720p')
+    tryServer('cinezo', '1080p', 16000),
+    tryServer('2embed', '720p', 2500)
   ]);
 
   const combined = [...cinezoStreams, ...embed2Streams];
