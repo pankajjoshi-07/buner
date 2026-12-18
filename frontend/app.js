@@ -548,7 +548,7 @@ function renderContinueWatching() {
 
 function renderCatalogGrid() {
   const titleMap = {
-    Home: state.searchQuery ? `Search: "${state.searchQuery}"` : 'Trending Netflix Series',
+    Home: state.searchQuery ? `Search: "${state.searchQuery}"` : 'Trending Movies & Netflix Series',
     Movies: 'Movies',
     Series: 'TV & Web Series',
     Anime: 'Anime & Animation',

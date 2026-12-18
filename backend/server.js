@@ -1222,7 +1222,28 @@ async function handleApi(req, res, urlObj) {
             .getDailyRec(page)
             .catch(() => providerCatalog.getTmdbCatalog('DailyPicks', '', page, '67movies'));
         } else if (requestedSource === 'moviebox' && !q && isHomeTrending) {
-          liveResult = await providerCatalog.getNetflixSeriesCatalog(page);
+          const [netflixRes, mbHomeRes] = await Promise.all([
+            providerCatalog.getNetflixSeriesCatalog(page).catch(() => ({ items: [] })),
+            movieboxCatalog.getTabCatalog('Home', page).catch(() => ({ items: [] }))
+          ]);
+          const combinedHome = [];
+          const seenHomeIds = new Set();
+          const seenHomeKeys = new Set();
+          const pushHome = (it) => {
+            if (!it || !it.id || seenHomeIds.has(it.id)) return;
+            const tKey = `${it.type}:${String(it.title || '').toLowerCase().replace(/\[[^\]]*\]|\([^)]*\)/g, '').replace(/\s+/g, ' ').trim()}`;
+            if (seenHomeKeys.has(tKey)) return;
+            seenHomeIds.add(it.id);
+            seenHomeKeys.add(tKey);
+            combinedHome.push(it);
+          };
+          for (const it of netflixRes.items || []) pushHome(it);
+          for (const it of mbHomeRes.items || []) pushHome(it);
+          if (combinedHome.length < 40) {
+            const extraTmdb = await providerCatalog.getTmdbCatalog('Home', '', page, '67movies').catch(() => ({ items: [] }));
+            for (const it of extraTmdb.items || []) pushHome(it);
+          }
+          liveResult = { items: combinedHome };
         } else {
           liveResult = await providerCatalog
             .getProviderCatalog(requestedSource, tab || 'Home', q, page)
@@ -1240,10 +1261,10 @@ async function handleApi(req, res, urlObj) {
           } else if (
             requestedSource === 'moviebox' &&
             !q &&
-            (tabLower === 'series' || tabLower === 'tv') &&
-            liveResult.items.length < 30
+            ['series', 'tv', 'movies', 'movie', 'hindi', 'indian'].includes(tabLower) &&
+            liveResult.items.length < 40
           ) {
-            const extra = await providerCatalog.getTmdbCatalog('Series', '', page, '67movies').catch(() => ({ items: [] }));
+            const extra = await providerCatalog.getTmdbCatalog(tab || 'Home', '', page, '67movies').catch(() => ({ items: [] }));
             const seenTitles = new Set(liveResult.items.map((it) => String(it.title || '').toLowerCase().trim()));
             for (const item of extra.items || []) {
               const key = String(item.title || '').toLowerCase().trim();

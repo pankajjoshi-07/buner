@@ -426,50 +426,54 @@ async function getTabCatalog(tabName = 'Home', page = 1) {
     const filterRequests = [];
     if (key === 'series' || key === 'tv') {
       filterRequests.push(
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' },
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', classify: 'Hindi' },
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest' }
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' },
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', classify: 'Hindi' },
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest' },
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Latest' }
       );
     } else if (key === 'hindi') {
       filterRequests.push(
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', classify: 'Hindi' },
-        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', classify: 'Hindi' }
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', classify: 'Hindi' },
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', classify: 'Hindi' }
       );
     } else if (key === 'indian') {
       filterRequests.push(
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' },
-        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' }
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' },
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' }
       );
     } else if (key === 'movies' || key === 'movie') {
       filterRequests.push(
-        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' },
-        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', classify: 'Hindi' },
-        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest' }
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' },
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', classify: 'Hindi' },
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest' },
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Latest' }
       );
     } else if (key === 'anime') {
       filterRequests.push(
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', genre: 'Animation' },
-        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', genre: 'Animation' }
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', genre: 'Animation' },
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', genre: 'Animation' }
       );
     } else if (key === 'asian') {
       filterRequests.push(
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'Korea' },
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'China' }
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', country: 'Korea' },
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', country: 'China' }
       );
     } else if (key === 'western') {
       filterRequests.push(
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'United States' },
-        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', country: 'United States' }
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', country: 'United States' },
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', country: 'United States' }
       );
     } else if (key === 'kids') {
       filterRequests.push(
-        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', genre: 'Family' },
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', genre: 'Animation' }
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', genre: 'Family' },
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', genre: 'Animation' }
       );
     } else if (key === 'home') {
       filterRequests.push(
-        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' },
-        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' }
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' },
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest', country: 'India' },
+        { channelId: 2, page: pageNum, perPage: 50, sort: 'Hottest' },
+        { channelId: 1, page: pageNum, perPage: 50, sort: 'Hottest' }
       );
     }
 
