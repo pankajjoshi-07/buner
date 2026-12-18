@@ -968,6 +968,55 @@ async function handleApi(req, res, urlObj) {
           sendJson(res, 200, { ...fallback, streams });
           return;
         } catch {
+          // Fall through to HD companion fallback
+        }
+      }
+      if (providerId === 'moviebox' || providerId === 'moviebox_shorttv') {
+        try {
+          let title = String(body.title || '').trim();
+          let mediaType = Number(body.season) > 0 ? 'series' : String(body.type || '').toLowerCase() === 'series' ? 'series' : 'movie';
+          let year = body.year || null;
+          if (!title && body.ref) {
+            const db = readDb();
+            const saved = db.savedMeta?.[`mb-${body.ref}`] || getMergedCatalog(db).find((entry) => entry.id === `mb-${body.ref}`);
+            if (saved?.title) {
+              title = saved.title;
+              if (saved.type) mediaType = saved.type;
+              if (saved.year) year = saved.year;
+            } else {
+              const det = await movieboxCatalog.getItemDetails(body.ref).catch(() => null);
+              if (det?.title) {
+                title = det.title;
+                if (det.type) mediaType = det.type;
+                if (det.year) year = det.year;
+              }
+            }
+          }
+          if (title) {
+            const hd = await providerCatalog.resolveHdCompanionStreams({
+              title,
+              type: mediaType,
+              year,
+              season: Math.max(1, Number(body.season) || 1),
+              episode: Math.max(1, Number(body.episode) || 1),
+              resolveMedia: (input) => resolverRuntime.resolveMedia(input)
+            });
+            if (Array.isArray(hd?.streams) && hd.streams.length > 0) {
+              const streams = hd.streams.map((stream) => {
+                if (!stream || !isSafeMediaUrl(stream.url)) return stream;
+                const proxyUrl = registerProxySession(stream.url, stream.headers, stream.type, stream.downloadable);
+                return { ...stream, proxyUrl };
+              });
+              sendJson(res, 200, {
+                provider: '67movies',
+                title: hd.tmdbTitle || title,
+                mode: 'hd_fallback',
+                streams
+              });
+              return;
+            }
+          }
+        } catch {
           // Fall through to original error
         }
       }
@@ -1006,7 +1055,12 @@ async function handleApi(req, res, urlObj) {
       const data = await movieboxCatalog.getSearchRank();
       sendJson(res, 200, data);
     } catch (err) {
-      sendJson(res, 502, { error: err.message || 'Failed to load trending searches' });
+      try {
+        const fallback = await providerCatalog.getTmdbSearchRank();
+        sendJson(res, 200, fallback);
+      } catch {
+        sendJson(res, 502, { error: err.message || 'Failed to load trending searches' });
+      }
     }
     return;
   }
@@ -1019,7 +1073,15 @@ async function handleApi(req, res, urlObj) {
       const data = await movieboxCatalog.getRankingList(tabId, categoryType, page);
       sendJson(res, 200, data);
     } catch (err) {
-      sendJson(res, 502, { error: err.message || 'Failed to load rankings' });
+      try {
+        const tabId = Number(searchParams.get('tabId')) || 2;
+        const categoryType = searchParams.get('categoryType') || '';
+        const page = Math.max(1, Number(searchParams.get('page')) || 1);
+        const fallback = await providerCatalog.getTmdbRankings(tabId, categoryType, page);
+        sendJson(res, 200, fallback);
+      } catch {
+        sendJson(res, 502, { error: err.message || 'Failed to load rankings' });
+      }
     }
     return;
   }
@@ -1029,8 +1091,9 @@ async function handleApi(req, res, urlObj) {
       const tabId = Number(searchParams.get('tabId')) || 2;
       const data = await movieboxCatalog.getFilterOptions(tabId);
       sendJson(res, 200, data);
-    } catch (err) {
-      sendJson(res, 502, { error: err.message || 'Failed to load filters' });
+    } catch {
+      const tabId = Number(searchParams.get('tabId')) || 2;
+      sendJson(res, 200, providerCatalog.getTmdbFilterOptions(tabId));
     }
     return;
   }
@@ -1041,7 +1104,13 @@ async function handleApi(req, res, urlObj) {
       const data = await movieboxCatalog.getDailyRec(page);
       sendJson(res, 200, data);
     } catch (err) {
-      sendJson(res, 502, { error: err.message || 'Failed to load daily recommendations' });
+      try {
+        const page = Math.max(1, Number(searchParams.get('page')) || 1);
+        const fallback = await providerCatalog.getTmdbCatalog('DailyPicks', '', page, '67movies');
+        sendJson(res, 200, fallback);
+      } catch {
+        sendJson(res, 502, { error: err.message || 'Failed to load daily recommendations' });
+      }
     }
     return;
   }
@@ -1135,13 +1204,45 @@ async function handleApi(req, res, urlObj) {
         const isHomeTrending = (!tab || tabLower === 'home') && !searchParams.get('category') && !type;
         if (requestedSource === 'moviebox' && !q && hasFilter) {
           const channelId = tabLower === 'series' || tabLower === 'tv' ? 2 : 1;
-          liveResult = await movieboxCatalog.filterCatalog({ channelId, genre, country, year, sort, classify, page });
+          liveResult = await movieboxCatalog
+            .filterCatalog({ channelId, genre, country, year, sort, classify, page })
+            .catch(() => providerCatalog.filterTmdbCatalog({ tab: tab || 'Movies', genre, country, year, sort, page }));
         } else if (requestedSource === 'moviebox' && !q && tabLower === 'dailypicks') {
-          liveResult = await movieboxCatalog.getDailyRec(page);
+          liveResult = await movieboxCatalog
+            .getDailyRec(page)
+            .catch(() => providerCatalog.getTmdbCatalog('DailyPicks', '', page, '67movies'));
         } else if (requestedSource === 'moviebox' && !q && isHomeTrending) {
           liveResult = await providerCatalog.getNetflixSeriesCatalog(page);
         } else {
-          liveResult = await providerCatalog.getProviderCatalog(requestedSource, tab || 'Home', q, page);
+          liveResult = await providerCatalog
+            .getProviderCatalog(requestedSource, tab || 'Home', q, page)
+            .catch(async (err) => {
+              if (requestedSource === 'moviebox' || requestedSource === 'moviebox_shorttv') {
+                return providerCatalog.getTmdbCatalog(tab || 'Home', q, page, '67movies');
+              }
+              throw err;
+            });
+          if (
+            (requestedSource === 'moviebox' || requestedSource === 'moviebox_shorttv') &&
+            (!Array.isArray(liveResult?.items) || liveResult.items.length === 0)
+          ) {
+            liveResult = await providerCatalog.getTmdbCatalog(tab || 'Home', q, page, '67movies');
+          } else if (
+            requestedSource === 'moviebox' &&
+            !q &&
+            (tabLower === 'series' || tabLower === 'tv') &&
+            liveResult.items.length < 30
+          ) {
+            const extra = await providerCatalog.getTmdbCatalog('Series', '', page, '67movies').catch(() => ({ items: [] }));
+            const seenTitles = new Set(liveResult.items.map((it) => String(it.title || '').toLowerCase().trim()));
+            for (const item of extra.items || []) {
+              const key = String(item.title || '').toLowerCase().trim();
+              if (key && !seenTitles.has(key)) {
+                seenTitles.add(key);
+                liveResult.items.push(item);
+              }
+            }
+          }
         }
         const liveItems = Array.isArray(liveResult.items) ? liveResult.items : [];
         const customAndLocal = getMergedCatalog(db).filter((item) => item.isCustom || item.isLocal);

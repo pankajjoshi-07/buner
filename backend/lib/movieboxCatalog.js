@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 
 const MOVIEBOX_BASE_URL = (process.env.MOVIEBOX_BASE_URL || 'https://api6.aoneroom.com').replace(/\/+$/, '');
+const MOVIEBOX_H5_BASE_URL = (process.env.MOVIEBOX_H5_BASE_URL || 'https://h5-api.aoneroom.com').replace(/\/+$/, '');
 const GATEWAY_SECRET = Buffer.from('76iRl07s0xSN9jqmEWAt79EBJZulIQIsV64FZr2O', 'base64');
 const PACKAGE_NAME = 'com.community.oneroom';
 const VERSION_NAME = '4.0.03.0930.03';
@@ -189,6 +190,31 @@ async function mbRequest(method, reqPath, queryParams = [], bodyObj = null) {
   return res.json.data;
 }
 
+async function h5Request(method, reqPath, bodyObj = null) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(`${MOVIEBOX_H5_BASE_URL}${reqPath}`, {
+      method,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        Accept: 'application/json',
+        Referer: 'https://movie-box.co/',
+        ...(bodyObj ? { 'Content-Type': 'application/json' } : {})
+      },
+      body: bodyObj ? JSON.stringify(bodyObj) : undefined,
+      signal: controller.signal
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json || Number(json.code) !== 0) {
+      throw new Error(`MovieBox H5 failed (${res.status || 0})`);
+    }
+    return json.data;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function getCached(key) {
   const entry = responseCache.get(key);
   if (!entry) return null;
@@ -337,10 +363,14 @@ async function getTabCatalog(tabName = 'Home', page = 1) {
   if (cached) return cached;
 
   if (cfg.searchKeyword) {
-    const searchRes = await searchCatalog(cfg.searchKeyword, pageNum);
-    const tagged = searchRes.items.map((item) => ({ ...item, category: cfg.category }));
-    if (tagged.length > 0) {
-      return setCached(cacheKey, { items: tagged, tabId: cfg.tabId, page: pageNum });
+    try {
+      const searchRes = await searchCatalog(cfg.searchKeyword, pageNum);
+      const tagged = searchRes.items.map((item) => ({ ...item, category: cfg.category }));
+      if (tagged.length > 0) {
+        return setCached(cacheKey, { items: tagged, tabId: cfg.tabId, page: pageNum });
+      }
+    } catch {
+      // Fall through to tab/H5 fallback when mobile search endpoint is unavailable
     }
   }
 
@@ -383,6 +413,45 @@ async function getTabCatalog(tabName = 'Home', page = 1) {
   }
 
   if (items.length === 0) {
+    const h5Items = [];
+    const seenH5 = new Set();
+    const pushH5 = (raw, featured = false) => {
+      const norm = normalizeSubject(raw, cfg.category, featured);
+      if (norm && !seenH5.has(norm.subjectId)) {
+        seenH5.add(norm.subjectId);
+        h5Items.push(norm);
+      }
+    };
+    const isSeriesTab = ['series', 'tv', 'anime', 'asian', 'western'].includes(key);
+    const channelId = isSeriesTab ? 2 : 1;
+    const h5FilterBody = { channelId, page: pageNum, perPage: 24, sort: 'Hottest' };
+    if (key === 'indian' || key === 'hindi') h5FilterBody.country = 'India';
+    if (key === 'anime') h5FilterBody.genre = 'Animation';
+    const [h5Filter, h5Home, h5Trend] = await Promise.all([
+      h5Request('POST', '/wefeed-h5api-bff/subject/filter', h5FilterBody).catch(() => null),
+      pageNum === 1 ? h5Request('GET', '/wefeed-h5api-bff/home?host=moviebox.ph').catch(() => null) : Promise.resolve(null),
+      key === 'home' ? h5Request('GET', `/wefeed-h5api-bff/subject/trending?page=${pageNum}&perPage=24`).catch(() => null) : Promise.resolve(null)
+    ]);
+    for (const s of h5Trend?.subjectList || []) pushH5(s, h5Items.length < 3);
+    for (const s of h5Filter?.items || []) pushH5(s, false);
+    for (const block of h5Home?.operatingList || []) {
+      const bTitle = String(block?.title || '').toLowerCase();
+      const wantBlock =
+        key === 'home' ||
+        (key === 'series' && /drama|series|western|k-drama|c-drama|anime/.test(bTitle)) ||
+        (key === 'movies' && /cinema|bollywood|hollywood|south indian|free now/.test(bTitle)) ||
+        (key === 'indian' && /bollywood|south indian|indian/.test(bTitle)) ||
+        (key === 'hindi' && /bollywood|hindi|indian/.test(bTitle)) ||
+        (key === 'anime' && /anime/.test(bTitle)) ||
+        (key === 'asian' && /k-drama|c-drama|asian/.test(bTitle)) ||
+        (key === 'western' && /western|hollywood/.test(bTitle)) ||
+        (key === 'shorttv' && /short/.test(bTitle));
+      if (!wantBlock) continue;
+      for (const s of block?.subjects || []) pushH5(s, false);
+    }
+    if (h5Items.length > 0) {
+      return setCached(cacheKey, { items: h5Items, tabId: cfg.tabId, page: pageNum });
+    }
     throw new Error('MovieBox returned no items for this tab');
   }
 
@@ -473,22 +542,35 @@ async function getItemDetails(rawSubjectId) {
   const cached = getCached(cacheKey);
   if (cached) return cached;
 
-  const [detail, seasonInfo, recData] = await Promise.all([
-    mbRequest('GET', '/wefeed-mobile-bff/subject-api/get', [
-      ['host', 'moviebox.ph'],
-      ['subjectId', subjectId],
-      ['se', '0']
-    ]),
-    mbRequest('GET', '/wefeed-mobile-bff/subject-api/season-info', [
-      ['host', 'moviebox.ph'],
-      ['subjectId', subjectId]
-    ]).catch(() => null),
-    mbRequest('POST', '/wefeed-mobile-bff/subject-api/detail-rec', [['host', 'moviebox.ph']], {
-      subjectId,
-      page: 1,
-      perPage: 12
-    }).catch(() => null)
-  ]);
+  let detail = null;
+  let seasonInfo = null;
+  let recData = null;
+
+  try {
+    [detail, seasonInfo, recData] = await Promise.all([
+      mbRequest('GET', '/wefeed-mobile-bff/subject-api/get', [
+        ['host', 'moviebox.ph'],
+        ['subjectId', subjectId],
+        ['se', '0']
+      ]),
+      mbRequest('GET', '/wefeed-mobile-bff/subject-api/season-info', [
+        ['host', 'moviebox.ph'],
+        ['subjectId', subjectId]
+      ]).catch(() => null),
+      mbRequest('POST', '/wefeed-mobile-bff/subject-api/detail-rec', [['host', 'moviebox.ph']], {
+        subjectId,
+        page: 1,
+        perPage: 12
+      }).catch(() => null)
+    ]);
+  } catch {
+    const h5Data = await h5Request('GET', `/wefeed-h5api-bff/detail?subjectId=${encodeURIComponent(subjectId)}`);
+    detail = h5Data?.subject || null;
+    if (detail && Array.isArray(h5Data?.stars) && !detail.staffList) {
+      detail.staffList = h5Data.stars;
+    }
+    seasonInfo = h5Data?.resource || null;
+  }
 
   const item = normalizeSubject(detail, 'Movie', false);
   if (!item) {
@@ -623,9 +705,18 @@ async function filterCatalog({ channelId = 1, genre = '', country = '', year = '
   if (sort && sort !== 'All') body.sort = sort;
   if (classify && classify !== 'All') body.classify = classify;
 
-  const data = await mbRequest('POST', '/wefeed-mobile-bff/subject-api/list', [['host', 'moviebox.ph']], body);
-  const items = (data?.items || []).map((s) => normalizeSubject(s, ch === 2 ? 'TV' : 'Movie', false)).filter(Boolean);
-  return setCached(cacheKey, { items, pager: data?.pager || null });
+  try {
+    const data = await mbRequest('POST', '/wefeed-mobile-bff/subject-api/list', [['host', 'moviebox.ph']], body);
+    const items = (data?.items || []).map((s) => normalizeSubject(s, ch === 2 ? 'TV' : 'Movie', false)).filter(Boolean);
+    return setCached(cacheKey, { items, pager: data?.pager || null });
+  } catch (err) {
+    const h5Data = await h5Request('POST', '/wefeed-h5api-bff/subject/filter', body).catch(() => null);
+    if (h5Data && Array.isArray(h5Data.items) && h5Data.items.length > 0) {
+      const items = h5Data.items.map((s) => normalizeSubject(s, ch === 2 ? 'TV' : 'Movie', false)).filter(Boolean);
+      return setCached(cacheKey, { items, pager: h5Data.pager || null });
+    }
+    throw err;
+  }
 }
 
 async function getDailyRec(page = 1) {

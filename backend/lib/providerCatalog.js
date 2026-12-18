@@ -110,58 +110,186 @@ function normalizeTmdbItem(entry, forcedType = null, resolverProvider = '67movie
   };
 }
 
+async function fetchTmdbPages(urls, forcedType = null, resolverProvider = '67movies', postProcess = null) {
+  const pages = await Promise.all(
+    urls.map((url) =>
+      fetchJson(url, { Origin: 'https://flixer.gd', Referer: 'https://flixer.gd/' }).catch(() => null)
+    )
+  );
+  const seen = new Set();
+  const items = [];
+  let totalResults = 0;
+  for (const data of pages) {
+    if (!data) continue;
+    totalResults = Math.max(totalResults, Number(data.total_results) || 0);
+    for (const entry of data.results || []) {
+      const norm = normalizeTmdbItem(entry, forcedType, resolverProvider);
+      if (!norm || seen.has(norm.id)) continue;
+      seen.add(norm.id);
+      if (postProcess) postProcess(norm, entry);
+      items.push(norm);
+    }
+  }
+  return { items, totalResults: totalResults || items.length };
+}
+
 async function getTmdbCatalog(tab = 'Home', q = '', page = 1, resolverProvider = '67movies') {
   const tabLower = String(tab || 'Home').toLowerCase();
-  const cacheKey = `tmdb:${resolverProvider}:${tabLower}:${q.toLowerCase()}:${page}`;
+  const safePage = Math.max(1, Number(page) || 1);
+  const cacheKey = `tmdb:${resolverProvider}:${tabLower}:${q.toLowerCase()}:${safePage}`;
   const cached = getCached(cacheKey);
   if (cached) return cached;
 
-  let endpoint;
-  let forcedType = null;
   if (q) {
-    endpoint = `${TMDB_PROXY_BASE}/search/multi?query=${encodeURIComponent(q)}&page=${page}`;
-  } else if (tabLower === 'movies' || tabLower === 'movie') {
-    endpoint = `${TMDB_PROXY_BASE}/movie/popular?page=${page}`;
-    forcedType = 'movie';
-  } else if (tabLower === 'series' || tabLower === 'tv') {
-    endpoint = `${TMDB_PROXY_BASE}/tv/popular?page=${page}`;
-    forcedType = 'tv';
-  } else if (tabLower === 'anime') {
-    endpoint = `${TMDB_PROXY_BASE}/discover/tv?with_genres=16&page=${page}`;
-    forcedType = 'tv';
-  } else if (tabLower === 'kids') {
-    endpoint = `${TMDB_PROXY_BASE}/discover/movie?with_genres=10751&page=${page}`;
-    forcedType = 'movie';
-  } else {
-    endpoint = `${TMDB_PROXY_BASE}/trending/all/week?page=${page}`;
+    const { items } = await fetchTmdbPages(
+      [`${TMDB_PROXY_BASE}/search/multi?query=${encodeURIComponent(q)}&page=${safePage}`],
+      null,
+      resolverProvider
+    );
+    return setCached(cacheKey, { items });
   }
 
-  const data = await fetchJson(endpoint, { Origin: 'https://flixer.gd', Referer: 'https://flixer.gd/' });
-  const items = (data?.results || [])
-    .map((entry) => normalizeTmdbItem(entry, forcedType, resolverProvider))
-    .filter(Boolean);
+  if (tabLower === 'shorttv') {
+    const shortRes = await getReelShortCatalog('').catch(() => getDramikaCatalog('Home', '')).catch(() => ({ items: [] }));
+    return setCached(cacheKey, { items: shortRes.items || [] });
+  }
 
-  return setCached(cacheKey, { items });
+  const p1 = (safePage - 1) * 2 + 1;
+  const p2 = p1 + 1;
+  let result;
+
+  if (tabLower === 'movies' || tabLower === 'movie') {
+    result = await fetchTmdbPages(
+      [
+        `${TMDB_PROXY_BASE}/movie/popular?page=${p1}`,
+        `${TMDB_PROXY_BASE}/trending/movie/week?page=${safePage}`
+      ],
+      'movie',
+      resolverProvider
+    );
+  } else if (tabLower === 'series' || tabLower === 'tv') {
+    const sp1 = (safePage - 1) * 3 + 1;
+    result = await fetchTmdbPages(
+      [
+        `${TMDB_PROXY_BASE}/trending/tv/week?page=${safePage}`,
+        `${TMDB_PROXY_BASE}/tv/popular?page=${sp1}`,
+        `${TMDB_PROXY_BASE}/tv/popular?page=${sp1 + 1}`
+      ],
+      'tv',
+      resolverProvider
+    );
+  } else if (tabLower === 'anime') {
+    result = await fetchTmdbPages(
+      [
+        `${TMDB_PROXY_BASE}/discover/tv?with_genres=16&sort_by=popularity.desc&page=${safePage}`,
+        `${TMDB_PROXY_BASE}/discover/movie?with_genres=16&sort_by=popularity.desc&page=${safePage}`
+      ],
+      null,
+      resolverProvider,
+      (norm) => {
+        norm.category = 'Anime';
+      }
+    );
+  } else if (tabLower === 'kids') {
+    result = await fetchTmdbPages(
+      [
+        `${TMDB_PROXY_BASE}/discover/tv?with_genres=10762&sort_by=popularity.desc&page=${safePage}`,
+        `${TMDB_PROXY_BASE}/discover/movie?with_genres=10751&sort_by=popularity.desc&page=${safePage}`
+      ],
+      null,
+      resolverProvider,
+      (norm) => {
+        norm.category = 'Kids';
+      }
+    );
+  } else if (tabLower === 'indian') {
+    result = await fetchTmdbPages(
+      [
+        `${TMDB_PROXY_BASE}/discover/tv?with_origin_country=IN&sort_by=popularity.desc&page=${safePage}`,
+        `${TMDB_PROXY_BASE}/discover/movie?with_origin_country=IN&sort_by=popularity.desc&page=${safePage}`
+      ],
+      null,
+      resolverProvider,
+      (norm) => {
+        norm.category = 'Indian';
+      }
+    );
+  } else if (tabLower === 'hindi') {
+    result = await fetchTmdbPages(
+      [
+        `${TMDB_PROXY_BASE}/discover/tv?with_original_language=hi&sort_by=popularity.desc&page=${safePage}`,
+        `${TMDB_PROXY_BASE}/discover/movie?with_original_language=hi&sort_by=popularity.desc&page=${safePage}`
+      ],
+      null,
+      resolverProvider,
+      (norm) => {
+        norm.category = 'Hindi';
+      }
+    );
+  } else if (tabLower === 'asian') {
+    result = await fetchTmdbPages(
+      [
+        `${TMDB_PROXY_BASE}/discover/tv?with_origin_country=KR|JP|CN&sort_by=popularity.desc&page=${safePage}`,
+        `${TMDB_PROXY_BASE}/discover/movie?with_origin_country=KR|JP|CN&sort_by=popularity.desc&page=${safePage}`
+      ],
+      null,
+      resolverProvider,
+      (norm) => {
+        norm.category = 'Asian';
+      }
+    );
+  } else if (tabLower === 'western') {
+    result = await fetchTmdbPages(
+      [
+        `${TMDB_PROXY_BASE}/discover/tv?with_origin_country=US|GB&sort_by=popularity.desc&page=${safePage}`,
+        `${TMDB_PROXY_BASE}/discover/movie?with_origin_country=US|GB&sort_by=popularity.desc&page=${safePage}`
+      ],
+      null,
+      resolverProvider,
+      (norm) => {
+        norm.category = 'Western';
+      }
+    );
+  } else if (tabLower === 'dailypicks') {
+    result = await fetchTmdbPages(
+      [`${TMDB_PROXY_BASE}/trending/all/day?page=${safePage}`],
+      null,
+      resolverProvider
+    );
+  } else {
+    result = await fetchTmdbPages(
+      [
+        `${TMDB_PROXY_BASE}/trending/all/week?page=${p1}`,
+        `${TMDB_PROXY_BASE}/trending/all/week?page=${p2}`
+      ],
+      null,
+      resolverProvider
+    );
+  }
+
+  return setCached(cacheKey, { items: result.items });
 }
 
 async function getNetflixSeriesCatalog(page = 1) {
   const safePage = Math.max(1, Number(page) || 1);
-  const cacheKey = `netflix:tv:${safePage}`;
+  const cacheKey = `netflix:tv:v2:${safePage}`;
   const cached = getCached(cacheKey);
   if (cached) return cached;
 
-  const endpoint = `${TMDB_PROXY_BASE}/discover/tv?with_networks=213&sort_by=popularity.desc&vote_count.gte=100&without_genres=10762,10763,10764,10766,10767&page=${safePage}`;
-  const data = await fetchJson(endpoint, { Origin: 'https://flixer.gd', Referer: 'https://flixer.gd/' });
-  const items = (data?.results || [])
-    .map((entry) => {
-      const norm = normalizeTmdbItem(entry, 'tv', '67movies');
-      if (!norm) return null;
+  const startPage = (safePage - 1) * 3 + 1;
+  const { items, totalResults } = await fetchTmdbPages(
+    [startPage, startPage + 1, startPage + 2].map(
+      (p) =>
+        `${TMDB_PROXY_BASE}/discover/tv?with_networks=213&sort_by=popularity.desc&without_genres=10762,10763,10764,10766,10767&page=${p}`
+    ),
+    'tv',
+    '67movies',
+    (norm, entry) => {
       norm.category = 'Netflix';
       norm.genres = ['Netflix', 'Series'];
       norm._voteCount = Number(entry.vote_count) || 0;
-      return norm;
-    })
-    .filter(Boolean);
+    }
+  );
 
   if (safePage === 1 && items.length) {
     const heroCandidate = items.find((it) => it._voteCount >= 1000) || items[0];
@@ -171,8 +299,146 @@ async function getNetflixSeriesCatalog(page = 1) {
 
   return setCached(cacheKey, {
     items,
-    totalResults: Number(data?.total_results) || items.length
+    totalResults: totalResults || items.length
   });
+}
+
+const TMDB_GENRE_IDS = {
+  action: '28,10759',
+  adventure: '12,10759',
+  animation: '16',
+  comedy: '35',
+  crime: '80',
+  documentary: '99',
+  drama: '18',
+  family: '10751',
+  fantasy: '14,10765',
+  horror: '27',
+  mystery: '9648',
+  romance: '10749',
+  'sci-fi': '878,10765',
+  scifi: '878,10765',
+  thriller: '53'
+};
+
+const TMDB_COUNTRY_CODES = {
+  india: 'IN',
+  usa: 'US',
+  'united states': 'US',
+  uk: 'GB',
+  korea: 'KR',
+  'south korea': 'KR',
+  japan: 'JP',
+  china: 'CN',
+  france: 'FR',
+  spain: 'ES'
+};
+
+async function filterTmdbCatalog({ tab = 'Movies', genre = '', country = '', year = '', sort = '', page = 1 } = {}) {
+  const safePage = Math.max(1, Number(page) || 1);
+  const tabLower = String(tab || 'Movies').toLowerCase();
+  const isSeries = tabLower === 'series' || tabLower === 'tv';
+  const mediaType = isSeries ? 'tv' : 'movie';
+  const qs = new URLSearchParams({
+    page: String(safePage),
+    sort_by:
+      String(sort).toLowerCase() === 'latest'
+        ? isSeries
+          ? 'first_air_date.desc'
+          : 'primary_release_date.desc'
+        : 'popularity.desc'
+  });
+  const gId = TMDB_GENRE_IDS[String(genre || '').toLowerCase()];
+  if (gId) qs.set('with_genres', gId.split(',')[isSeries ? 1 : 0] || gId.split(',')[0]);
+  const cCode = TMDB_COUNTRY_CODES[String(country || '').toLowerCase()];
+  if (cCode) qs.set('with_origin_country', cCode);
+  if (/^\d{4}$/.test(String(year || '').trim())) {
+    qs.set(isSeries ? 'first_air_date_year' : 'primary_release_year', String(year).trim());
+  }
+  const { items } = await fetchTmdbPages(
+    [`${TMDB_PROXY_BASE}/discover/${mediaType}?${qs.toString()}`],
+    mediaType,
+    '67movies'
+  );
+  return { items };
+}
+
+function getTmdbFilterOptions(tabId = 2) {
+  return {
+    tabId: Number(tabId) || 2,
+    filters: {
+      genre: ['Action', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Drama', 'Fantasy', 'Horror', 'Mystery', 'Romance', 'Sci-Fi', 'Thriller'],
+      country: ['India', 'USA', 'UK', 'South Korea', 'Japan', 'China', 'France', 'Spain'],
+      year: ['2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019'],
+      classify: []
+    }
+  };
+}
+
+async function getTmdbRankings(tabId = 2, categoryType = '', page = 1) {
+  const tId = Number(tabId) || 2;
+  const safePage = Math.max(1, Number(page) || 1);
+  let url = `${TMDB_PROXY_BASE}/trending/movie/week?page=${safePage}`;
+  let forcedType = 'movie';
+  let title = 'Top Movie Rankings';
+
+  if (tId === 5) {
+    title = 'Top TV & Web Series';
+    forcedType = 'tv';
+    url =
+      categoryType === 'top_rated'
+        ? `${TMDB_PROXY_BASE}/tv/top_rated?page=${safePage}`
+        : categoryType === 'netflix'
+          ? `${TMDB_PROXY_BASE}/discover/tv?with_networks=213&sort_by=popularity.desc&page=${safePage}`
+          : `${TMDB_PROXY_BASE}/trending/tv/week?page=${safePage}`;
+  } else if (tId === 8) {
+    title = 'Top Anime Rankings';
+    forcedType = 'tv';
+    url = `${TMDB_PROXY_BASE}/discover/tv?with_genres=16&sort_by=popularity.desc&page=${safePage}`;
+  } else if (tId === 20) {
+    title = 'Top Indian Rankings';
+    forcedType = categoryType === 'series' ? 'tv' : 'movie';
+    url = `${TMDB_PROXY_BASE}/discover/${forcedType}?with_origin_country=IN&sort_by=popularity.desc&page=${safePage}`;
+  } else if (categoryType === 'top_rated') {
+    url = `${TMDB_PROXY_BASE}/movie/top_rated?page=${safePage}`;
+  }
+
+  const { items } = await fetchTmdbPages([url], forcedType, '67movies');
+  const categoryList =
+    tId === 5
+      ? [
+          { type: '', name: 'Trending Series' },
+          { type: 'netflix', name: 'Netflix Top' },
+          { type: 'top_rated', name: 'Top Rated' }
+        ]
+      : tId === 20
+        ? [
+            { type: '', name: 'Indian Movies' },
+            { type: 'series', name: 'Indian Series' }
+          ]
+        : [
+            { type: '', name: 'Trending' },
+            { type: 'top_rated', name: 'Top Rated' }
+          ];
+
+  return {
+    title,
+    currentCategoryType: String(categoryType || ''),
+    categoryList,
+    items
+  };
+}
+
+async function getTmdbSearchRank() {
+  const { items } = await fetchTmdbPages(
+    [`${TMDB_PROXY_BASE}/trending/all/day?page=1`],
+    null,
+    '67movies'
+  );
+  return {
+    hot: [{ category: 'Trending', items: items.slice(0, 12) }],
+    everyoneSearch: items.slice(0, 10).map((it) => it.title)
+  };
 }
 
 async function getTmdbDetails(id, resolverProvider = '67movies') {
@@ -975,7 +1241,12 @@ async function resolveHdCompanionStreams({ title, type = 'movie', year = null, s
 
 module.exports = {
   getProviderCatalog,
+  getTmdbCatalog,
   getNetflixSeriesCatalog,
+  filterTmdbCatalog,
+  getTmdbFilterOptions,
+  getTmdbRankings,
+  getTmdbSearchRank,
   getItemDetails,
   resolveHdCompanionStreams
 };
