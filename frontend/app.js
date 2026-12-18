@@ -367,20 +367,32 @@ async function loadCatalog(append = false) {
     if (v) params.set(k, v);
   }
 
+  const fetchWithWakeupRetry = async (url) => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        return await api(url);
+      } catch (err) {
+        if (attempt === 2) throw err;
+        if (attempt === 0) showToast('Server waking up, loading series...');
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+    }
+  };
+
   let filteredRes;
   if (state.activeTab === 'Home' && !state.searchQuery && !Object.values(state.filters).some(Boolean)) {
-    filteredRes = await api(`/api/catalog?${params.toString()}`);
+    filteredRes = await fetchWithWakeupRetry(`/api/catalog?${params.toString()}`);
     if (!append) state.allItems = filteredRes.items;
   } else if (['MyList', 'Downloads', 'Resolvers', 'Rankings', 'Me'].includes(state.activeTab)) {
     const localParams = new URLSearchParams(params);
     localParams.set('source', 'local');
-    filteredRes = await api(`/api/catalog?${localParams.toString()}`);
+    filteredRes = await fetchWithWakeupRetry(`/api/catalog?${localParams.toString()}`);
     if (!state.allItems.length) state.allItems = filteredRes.items;
   } else {
     params.set('tab', state.activeTab);
-    filteredRes = await api(`/api/catalog?${params.toString()}`);
+    filteredRes = await fetchWithWakeupRetry(`/api/catalog?${params.toString()}`);
     if (!state.allItems.length) {
-      const homeRes = await api(`/api/catalog?source=${encodeURIComponent(state.activeSource)}`);
+      const homeRes = await fetchWithWakeupRetry(`/api/catalog?source=${encodeURIComponent(state.activeSource)}`);
       state.allItems = homeRes.items;
     }
   }

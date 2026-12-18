@@ -422,18 +422,71 @@ async function getTabCatalog(tabName = 'Home', page = 1) {
         h5Items.push(norm);
       }
     };
-    const isSeriesTab = ['series', 'tv', 'anime', 'asian', 'western'].includes(key);
-    const channelId = isSeriesTab ? 2 : 1;
-    const h5FilterBody = { channelId, page: pageNum, perPage: 24, sort: 'Hottest' };
-    if (key === 'indian' || key === 'hindi') h5FilterBody.country = 'India';
-    if (key === 'anime') h5FilterBody.genre = 'Animation';
-    const [h5Filter, h5Home, h5Trend] = await Promise.all([
-      h5Request('POST', '/wefeed-h5api-bff/subject/filter', h5FilterBody).catch(() => null),
+
+    const filterRequests = [];
+    if (key === 'series' || key === 'tv') {
+      filterRequests.push(
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' },
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', classify: 'Hindi' },
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest' }
+      );
+    } else if (key === 'hindi') {
+      filterRequests.push(
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', classify: 'Hindi' },
+        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', classify: 'Hindi' }
+      );
+    } else if (key === 'indian') {
+      filterRequests.push(
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' },
+        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' }
+      );
+    } else if (key === 'movies' || key === 'movie') {
+      filterRequests.push(
+        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' },
+        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', classify: 'Hindi' },
+        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest' }
+      );
+    } else if (key === 'anime') {
+      filterRequests.push(
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', genre: 'Animation' },
+        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', genre: 'Animation' }
+      );
+    } else if (key === 'asian') {
+      filterRequests.push(
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'Korea' },
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'China' }
+      );
+    } else if (key === 'western') {
+      filterRequests.push(
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'United States' },
+        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', country: 'United States' }
+      );
+    } else if (key === 'kids') {
+      filterRequests.push(
+        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', genre: 'Family' },
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', genre: 'Animation' }
+      );
+    } else if (key === 'home') {
+      filterRequests.push(
+        { channelId: 2, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' },
+        { channelId: 1, page: pageNum, perPage: 24, sort: 'Hottest', country: 'India' }
+      );
+    }
+
+    const [filterResults, h5Home, h5Trend] = await Promise.all([
+      Promise.all(
+        filterRequests.map((body) =>
+          h5Request('POST', '/wefeed-h5api-bff/subject/filter', body).catch(() => null)
+        )
+      ),
       pageNum === 1 ? h5Request('GET', '/wefeed-h5api-bff/home?host=moviebox.ph').catch(() => null) : Promise.resolve(null),
       key === 'home' ? h5Request('GET', `/wefeed-h5api-bff/subject/trending?page=${pageNum}&perPage=24`).catch(() => null) : Promise.resolve(null)
     ]);
+
     for (const s of h5Trend?.subjectList || []) pushH5(s, h5Items.length < 3);
-    for (const s of h5Filter?.items || []) pushH5(s, false);
+    for (const res of filterResults) {
+      for (const s of res?.items || []) pushH5(s, false);
+    }
     for (const block of h5Home?.operatingList || []) {
       const bTitle = String(block?.title || '').toLowerCase();
       const wantBlock =

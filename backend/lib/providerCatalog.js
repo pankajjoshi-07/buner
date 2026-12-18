@@ -280,7 +280,7 @@ async function getNetflixSeriesCatalog(page = 1) {
   const { items, totalResults } = await fetchTmdbPages(
     [startPage, startPage + 1, startPage + 2].map(
       (p) =>
-        `${TMDB_PROXY_BASE}/discover/tv?with_networks=213&sort_by=popularity.desc&without_genres=10762,10763,10764,10766,10767&page=${p}`
+        `${TMDB_PROXY_BASE}/discover/tv?with_networks=213&sort_by=popularity.desc&vote_count.gte=150&without_genres=10762,10763,10764,10766,10767&page=${p}`
     ),
     'tv',
     '67movies',
