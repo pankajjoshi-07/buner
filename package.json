@@ -1,0 +1,12 @@
+{
+  "name": "buner-backend-root",
+  "version": "1.0.0",
+  "description": "Root launcher for standalone backend/",
+  "main": "backend/server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node backend/server.js"
+  }
+}
