@@ -85,11 +85,62 @@ function isDisallowedProxyHost(hostname) {
   );
 }
 
-function rewriteHlsPlaylist(playlistText, baseUrl, token) {
+function getRequestPublicOrigin(req) {
+  const host = String(req?.headers?.['x-forwarded-host'] || req?.headers?.host || '').split(',')[0].trim();
+  if (!host) return '';
+  const protoHeader = String(req?.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const proto = protoHeader || (host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https');
+  return `${proto}://${host}`;
+}
+
+const upstreamHostReachability = new Map();
+
+async function checkDirectStreamPlayable(stream) {
+  if (!stream || !isSafeMediaUrl(stream.url)) return false;
+  const typeLower = String(stream.type || '').toLowerCase();
+  if (typeLower === 'hls' || typeLower === 'dash' || /\.(?:m3u8|mpd)(?:\?|$)/i.test(stream.url)) {
+    return true;
+  }
+  let hostname = '';
+  try {
+    hostname = new URL(stream.url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  const cached = upstreamHostReachability.get(hostname);
+  if (cached && Date.now() - cached.checkedAt < 5 * 60 * 1000) {
+    return cached.ok;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const headers = { Range: 'bytes=0-0' };
+    for (const [k, v] of Object.entries(stream.headers || {})) {
+      if (v != null && String(v).trim() !== '') headers[k] = String(v);
+    }
+    const res = await fetch(stream.url, { method: 'GET', headers, redirect: 'follow', signal: controller.signal });
+    res.body?.cancel?.().catch(() => {});
+    const ok = res.status < 400;
+    upstreamHostReachability.set(hostname, { ok, checkedAt: Date.now() });
+    return ok;
+  } catch {
+    return true;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function filterPlayableStreams(streams) {
+  if (!Array.isArray(streams) || !streams.length) return [];
+  const checks = await Promise.all(streams.map((s) => checkDirectStreamPlayable(s)));
+  return streams.filter((_s, idx) => checks[idx]);
+}
+
+function rewriteHlsPlaylist(playlistText, baseUrl, token, publicOrigin = '') {
   const toProxyUrl = (rawRef) => {
     try {
       const abs = new URL(rawRef, baseUrl).href;
-      return `/api/resolvers/proxy?token=${encodeURIComponent(token)}&target=${encodeURIComponent(abs)}`;
+      return `${publicOrigin}/api/resolvers/proxy?token=${encodeURIComponent(token)}&target=${encodeURIComponent(abs)}`;
     } catch {
       return rawRef;
     }
@@ -108,12 +159,12 @@ function rewriteHlsPlaylist(playlistText, baseUrl, token) {
     .join('\n');
 }
 
-function rewriteDashManifest(mpdText, baseUrl, token) {
+function rewriteDashManifest(mpdText, baseUrl, token, publicOrigin = '') {
   const toProxyBase = (rawRef) => {
     try {
       const abs = new URL(rawRef.trim(), baseUrl).href;
       const b64 = Buffer.from(abs, 'utf8').toString('base64url');
-      return `/api/resolvers/proxy-base/${encodeURIComponent(token)}/${b64}/`;
+      return `${publicOrigin}/api/resolvers/proxy-base/${encodeURIComponent(token)}/${b64}/`;
     } catch {
       return rawRef;
     }
@@ -196,7 +247,8 @@ async function handleResolverProxy(req, res, urlObj, overrideToken = '', overrid
         res.end(text);
         return;
       }
-      const rewritten = text.includes('#EXTM3U') ? rewriteHlsPlaylist(text, finalUrl, token) : text;
+      const publicOrigin = getRequestPublicOrigin(req);
+      const rewritten = text.includes('#EXTM3U') ? rewriteHlsPlaylist(text, finalUrl, token, publicOrigin) : text;
       res.writeHead(200, {
         'Content-Type': 'application/vnd.apple.mpegurl; charset=utf-8',
         'Content-Length': Buffer.byteLength(rewritten),
@@ -222,7 +274,8 @@ async function handleResolverProxy(req, res, urlObj, overrideToken = '', overrid
         res.end(text);
         return;
       }
-      const rewritten = text.includes('<MPD') ? rewriteDashManifest(text, finalUrl, token) : text;
+      const publicOrigin = getRequestPublicOrigin(req);
+      const rewritten = text.includes('<MPD') ? rewriteDashManifest(text, finalUrl, token, publicOrigin) : text;
       res.writeHead(200, {
         'Content-Type': 'application/dash+xml; charset=utf-8',
         'Content-Length': Buffer.byteLength(rewritten),
@@ -839,13 +892,17 @@ async function handleApi(req, res, urlObj) {
         episode: body.episode,
         resolveMedia: (input) => resolverRuntime.resolveMedia(input)
       });
-      const streams = Array.isArray(result.streams)
-        ? result.streams.map((stream) => {
-            if (!stream || !isSafeMediaUrl(stream.url)) return stream;
-            const proxyUrl = registerProxySession(stream.url, stream.headers, stream.type, stream.downloadable);
-            return { ...stream, proxyUrl };
-          })
-        : [];
+      const rawStreams = Array.isArray(result.streams) ? result.streams : [];
+      const playableStreams = await filterPlayableStreams(rawStreams);
+      if (rawStreams.length > 0 && playableStreams.length === 0 && (providerId === 'moviebox' || providerId === 'moviebox_shorttv')) {
+        throw new Error('Upstream MovieBox CDN blocked from server IP');
+      }
+      const streams = (playableStreams.length ? playableStreams : rawStreams)
+        .map((stream) => {
+          if (!stream || !isSafeMediaUrl(stream.url)) return stream;
+          const proxyUrl = registerProxySession(stream.url, stream.headers, stream.type, stream.downloadable);
+          return { ...stream, proxyUrl };
+        });
       sendJson(res, 200, { ...result, streams });
     } catch (err) {
       sendJson(res, 200, { streams: [], error: err.message || 'HD fallback failed' });
@@ -956,13 +1013,17 @@ async function handleApi(req, res, urlObj) {
       ) {
         result = await resolverRuntime.resolveMedia({ ...body, provider: 'moviebox' }).catch(() => result);
       }
-      const streams = Array.isArray(result.streams)
-        ? result.streams.map((stream) => {
-            if (!stream || !isSafeMediaUrl(stream.url)) return stream;
-            const proxyUrl = registerProxySession(stream.url, stream.headers, stream.type, stream.downloadable);
-            return { ...stream, proxyUrl };
-          })
-        : [];
+      const rawStreams = Array.isArray(result.streams) ? result.streams : [];
+      const playableStreams = await filterPlayableStreams(rawStreams);
+      if (rawStreams.length > 0 && playableStreams.length === 0 && (providerId === 'moviebox' || providerId === 'moviebox_shorttv')) {
+        throw new Error('Upstream MovieBox CDN blocked from server IP');
+      }
+      const streams = (playableStreams.length ? playableStreams : rawStreams)
+        .map((stream) => {
+          if (!stream || !isSafeMediaUrl(stream.url)) return stream;
+          const proxyUrl = registerProxySession(stream.url, stream.headers, stream.type, stream.downloadable);
+          return { ...stream, proxyUrl };
+        });
       sendJson(res, 200, { ...result, streams });
     } catch (err) {
       if (String(body.provider || '').toLowerCase() === 'moviebox_shorttv') {
