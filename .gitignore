@@ -1,0 +1,28 @@
+# Exclude decompiled APK sources/assets & monolithic dev copy when pushing deploy repo
+sources/
+smali/
+resources/
+web/
+jadx-report.json
+ANDROID-RECONSTRUCTION.txt
+
+# Runtime & OS files
+node_modules/
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+.vercel/
+.netlify/
+
+# Backend runtime state & uploaded media
+backend/data/db.json
+backend/data/resolver-state.json
+backend/media/*.mp4
+backend/media/*.webm
+backend/media/*.mkv
+backend/media/*.mov
+backend/media/*.m4v
+backend/media/subtitles/*.vtt
+backend/media/subtitles/*.srt

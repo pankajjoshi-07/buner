@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "manifest_version": 234,
+  "channel": "stable",
+  "issued_at": "2026-10-15T03:59:32.355Z",
+  "expires_at": "2099-12-31T23:59:59.999Z",
+  "providers": [
+    {
+      "id": "moviebox",
+      "display_name": "MovieBox",
+      "resolver_kind": "script",
+      "script_version": "2.5.34",
+      "script_path": "/scripts/moviebox/sha256-b04065fd5ad2b5e031d51d64b1694540f418b20bbef58a4557743bd44eadc9bb.js",
+      "sha256": "b04065fd5ad2b5e031d51d64b1694540f418b20bbef58a4557743bd44eadc9bb",
+      "size_bytes": 93402,
+      "min_bridge_api": 3,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "moviebox:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": true,
+      "supports_server": false
+    },
+    {
+      "id": "moviebox_shorttv",
+      "display_name": "MovieBox ShortTV",
+      "resolver_kind": "script",
+      "script_version": "1.0.1",
+      "script_path": "/scripts/moviebox_shorttv/sha256-785d4ff93aaf0684a9fcae43663932da02148e75a8ea45fbae309309981c5197.js",
+      "sha256": "785d4ff93aaf0684a9fcae43663932da02148e75a8ea45fbae309309981c5197",
+      "size_bytes": 24215,
+      "min_bridge_api": 3,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "moviebox_shorttv:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": true,
+      "supports_server": false
+    },
+    {
+      "id": "flixer",
+      "display_name": "Flixer",
+      "playback_alias": "Aurora",
+      "resolver_kind": "script",
+      "script_version": "1.0.49",
+      "script_path": "/scripts/flixer/sha256-4e1f81f87e33010e442f1f7c78b31a5abfd5513ab300220d3640df8ce1e32dee.js",
+      "sha256": "4e1f81f87e33010e442f1f7c78b31a5abfd5513ab300220d3640df8ce1e32dee",
+      "size_bytes": 64017,
+      "min_bridge_api": 2,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "flixer:r1",
+        "buckets": 100000
+      },
+      "runtime_resources": [
+        {
+          "identifier": "flixer_javascript",
+          "url": "https://plsdontscrapemelove.flixer.gd/assets/wasm/img_data.js",
+          "sha256": "367caf9034687564c06cf81f6b10086e3ad147cb27050e3df5a807dcaee3b58a",
+          "size_bytes": 20462
+        },
+        {
+          "identifier": "flixer_wasm",
+          "url": "https://plsdontscrapemelove.flixer.gd/assets/wasm/img_data_bg.wasm",
+          "sha256": "6942482ff310cee739b250cb9eeee7bc373121fb1580c598405899ca61b2e4e5",
+          "size_bytes": 132377
+        }
+      ],
+      "supports_season_episode": true,
+      "supports_server": true
+    },
+    {
+      "id": "bingr",
+      "display_name": "Bingr",
+      "playback_alias": "Nova",
+      "resolver_kind": "script",
+      "script_version": "1.0.62",
+      "script_path": "/scripts/bingr/sha256-7cc4a44ecda49ee3da7a5eee8e08755537824bd37c1a7835d261527ca03abbe2.js",
+      "sha256": "7cc4a44ecda49ee3da7a5eee8e08755537824bd37c1a7835d261527ca03abbe2",
+      "size_bytes": 75018,
+      "min_bridge_api": 1,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "bingr:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": true,
+      "supports_server": true
+    },
+    {
+      "id": "67movies",
+      "display_name": "67Movies",
+      "playback_alias": "Orbit",
+      "resolver_kind": "script",
+      "script_version": "1.0.50",
+      "script_path": "/scripts/67movies/sha256-f7f32de30a8ddac54e532a0afeb78e976ced9a65838a84cd77318b0a13a6f6b0.js",
+      "sha256": "f7f32de30a8ddac54e532a0afeb78e976ced9a65838a84cd77318b0a13a6f6b0",
+      "size_bytes": 120050,
+      "min_bridge_api": 1,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "67movies:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": true,
+      "supports_server": true
+    },
+    {
+      "id": "reelshort",
+      "display_name": "ReelShort",
+      "playback_alias": "Comet",
+      "resolver_kind": "script",
+      "script_version": "1.0.0",
+      "script_path": "/scripts/reelshort/sha256-ea58e4d7d2f0b70053ecee9e8f5f9ecbc98160ee0babc5be940cade81235a351.js",
+      "sha256": "ea58e4d7d2f0b70053ecee9e8f5f9ecbc98160ee0babc5be940cade81235a351",
+      "size_bytes": 22622,
+      "min_bridge_api": 1,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "reelshort:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": true,
+      "supports_server": false
+    },
+    {
+      "id": "animepahe",
+      "display_name": "AnimePahe",
+      "playback_alias": "Luna",
+      "resolver_kind": "script",
+      "script_version": "2.1.8",
+      "script_path": "/scripts/animepahe/sha256-1ff001402c16b6d2c414ad65f3019c34372b2f138414867eaa9fd3ad6a255ba5.js",
+      "sha256": "1ff001402c16b6d2c414ad65f3019c34372b2f138414867eaa9fd3ad6a255ba5",
+      "size_bytes": 40122,
+      "min_bridge_api": 6,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "animepahe:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": true,
+      "supports_server": true
+    },
+    {
+      "id": "youtube",
+      "display_name": "YouTube",
+      "resolver_kind": "script",
+      "script_version": "1.0.27",
+      "script_path": "/scripts/youtube/sha256-4a66d8d1172241aa1b1f6754c58db14bf99ad802d5b6756e47666f0d112e962e.js",
+      "sha256": "4a66d8d1172241aa1b1f6754c58db14bf99ad802d5b6756e47666f0d112e962e",
+      "size_bytes": 188598,
+      "min_bridge_api": 3,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "youtube:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": false,
+      "supports_server": true,
+      "playback_alias": "Solstice"
+    },
+    {
+      "id": "dramika",
+      "display_name": "Dramika",
+      "playback_alias": "Dramika",
+      "resolver_kind": "script",
+      "script_version": "1.0.1",
+      "script_path": "/scripts/dramika/sha256-a70923ada054738175b0592926182e58d3ee9a7ea6dece90f7819973458fb290.js",
+      "sha256": "a70923ada054738175b0592926182e58d3ee9a7ea6dece90f7819973458fb290",
+      "size_bytes": 19678,
+      "min_bridge_api": 1,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "dramika:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": true,
+      "supports_server": true
+    },
+    {
+      "id": "bollywood",
+      "display_name": "Bollywood",
+      "resolver_kind": "script",
+      "script_version": "1.0.3",
+      "script_path": "/scripts/bollywood/sha256-aa5eeb2f89cdb39146514fcd1c40ee5d7a3bfb021481349eee704d6effbd6eac.js",
+      "sha256": "aa5eeb2f89cdb39146514fcd1c40ee5d7a3bfb021481349eee704d6effbd6eac",
+      "size_bytes": 51718,
+      "min_bridge_api": 1,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "bollywood:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": true,
+      "supports_server": true,
+      "playback_alias": "Quasar"
+    },
+    {
+      "id": "9anime",
+      "display_name": "9Anime",
+      "resolver_kind": "script",
+      "script_version": "1.0.0",
+      "script_path": "/scripts/9anime/sha256-02ec45797539566edf1f3d4009e5b90b1e186ff1d4a4de2428d6cacc66ac9c6f.js",
+      "sha256": "02ec45797539566edf1f3d4009e5b90b1e186ff1d4a4de2428d6cacc66ac9c6f",
+      "size_bytes": 28245,
+      "min_bridge_api": 1,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "9anime:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": true,
+      "supports_server": true,
+      "playback_alias": "Vega"
+    },
+    {
+      "id": "netmirror",
+      "display_name": "NetMirror",
+      "playback_alias": "Nebula",
+      "resolver_kind": "script",
+      "script_version": "1.10.2",
+      "script_path": "/scripts/netmirror/sha256-8d548fd701c308d2a1c7831d40a43862586d50d8bd086b6cc977c1df2aabe8eb.js",
+      "sha256": "8d548fd701c308d2a1c7831d40a43862586d50d8bd086b6cc977c1df2aabe8eb",
+      "size_bytes": 45293,
+      "min_bridge_api": 12,
+      "max_bridge_api": 14,
+      "enabled": true,
+      "rollout": {
+        "salt": "netmirror:r1",
+        "buckets": 100000
+      },
+      "supports_season_episode": true,
+      "supports_server": true,
+      "prepare_on_startup": true,
+      "session_check_interval_seconds": 3600
+    }
+  ]
+}

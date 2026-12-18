@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Burner — Movies &amp; Series</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/burner.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="sidebarToggleBtn" class="icon-menu-btn" type="button" aria-label="Toggle Menu" title="Menu">&#9776;</button>
+      <button class="brand" id="brandBtn" type="button" aria-label="Burner Home">
+        <img src="/assets/burner.svg" alt="Burner" class="brand-logo" style="width: 42px; height: 42px; border-radius: 50%;" />
+        <span class="brand-name">Burner</span>
+      </button>
+    </div>
+
+    <div class="topbar-center">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" class="icon-sm" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Search movies, series, anime, actors..."
+          autocomplete="off"
+        />
+      </div>
+    </div>
+
+    <div class="topbar-right"></div>
+  </header>
+
+  <div class="app-shell">
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+    <aside id="appSidebar" class="sidebar" aria-label="Categories Navigation">
+      <nav class="nav-tabs" id="navTabs" aria-label="Categories"></nav>
+    </aside>
+
+    <main class="container">
+    <section id="heroSection" class="hero hidden"></section>
+
+    <section id="continueSection" class="section hidden">
+      <div class="section-head">
+        <h2>Continue Watching</h2>
+      </div>
+      <div id="continueGrid" class="continue-row"></div>
+    </section>
+
+    <section id="mainSection" class="section">
+      <div id="trendingSearchBar" class="trending-search-bar hidden">
+        <span class="muted">Trending Searches:</span>
+        <div id="trendingChips" class="chip-row"></div>
+      </div>
+
+      <div id="apkFilterBar" class="apk-filter-bar hidden">
+        <select id="filterGenreSelect" class="select-sm" aria-label="Genre"><option value="">All Genres</option></select>
+        <select id="filterCountrySelect" class="select-sm" aria-label="Country"><option value="">All Countries</option></select>
+        <select id="filterYearSelect" class="select-sm" aria-label="Year"><option value="">All Years</option></select>
+        <select id="filterClassifySelect" class="select-sm" aria-label="Audio"><option value="">All Audio</option></select>
+        <select id="filterSortSelect" class="select-sm" aria-label="Sort">
+          <option value="">Default Sort</option>
+          <option value="Hottest">Hottest</option>
+          <option value="Latest">Latest</option>
+          <option value="ForYou">For You</option>
+        </select>
+        <button id="filterResetBtn" class="btn btn-secondary btn-sm hidden" type="button">Reset Filters</button>
+      </div>
+
+      <div class="section-head">
+        <h2 id="sectionTitle">Trending Now</h2>
+        <span id="sectionCount" class="muted"></span>
+      </div>
+      <div id="catalogGrid" class="catalog-grid"></div>
+      <div id="loadMoreWrap" class="load-more-wrap hidden">
+        <button id="loadMoreBtn" class="btn btn-secondary" type="button">Load More</button>
+      </div>
+      <div id="emptyState" class="empty-state hidden">
+        <p id="emptyMessage">No titles found.</p>
+      </div>
+    </section>
+
+    <section id="rankingsSection" class="section hidden">
+      <div class="section-head">
+        <div>
+          <h2 id="rankingsTitle">Top Rankings</h2>
+          <p class="muted" style="margin:4px 0 0">Live MovieBox Top Charts (Cinema, Bollywood, Hollywood, South Indian &amp; more)</p>
+        </div>
+        <div class="resolver-workbench-actions">
+          <select id="rankingTabSelect" class="select-sm" aria-label="Ranking type">
+            <option value="2" selected>Movies Rankings</option>
+            <option value="5">TV Series Rankings</option>
+            <option value="8">Anime Rankings</option>
+            <option value="20">Indian Rankings</option>
+          </select>
+        </div>
+      </div>
+      <div id="rankingCategoryTabs" class="chip-row" style="margin-bottom:16px"></div>
+      <div id="rankingsGrid" class="catalog-grid"></div>
+    </section>
+
+    <section id="meSection" class="section hidden">
+      <div class="section-head">
+        <h2>Me &amp; Settings</h2>
+        <span class="muted">APK Profile &amp; Preferences</span>
+      </div>
+      <div class="me-grid">
+        <div class="me-card">
+          <h3>Library Stats</h3>
+          <div class="me-stats">
+            <div class="me-stat"><strong id="meWatchlistCount">0</strong><span class="muted">My List</span></div>
+            <div class="me-stat"><strong id="meHistoryCount">0</strong><span class="muted">Watched</span></div>
+            <div class="me-stat"><strong id="meDownloadsCount">0</strong><span class="muted">Saved</span></div>
+            <div class="me-stat"><strong id="meResolversCount">0</strong><span class="muted">Resolvers</span></div>
+          </div>
+        </div>
+        <div class="me-card">
+          <h3>Playback Preferences</h3>
+          <div class="form-stack">
+            <label class="field">
+              <span>Preferred Default Quality</span>
+              <select id="meQualitySelect">
+                <option value="">Auto (Best Browser Match)</option>
+                <option value="2160">2160p 4K</option>
+                <option value="1440">1440p 2K</option>
+                <option value="1080">1080p Full HD</option>
+                <option value="720">720p HD</option>
+                <option value="480">480p SD</option>
+                <option value="360">360p Data Saver</option>
+                <option value="240">240p Low Data</option>
+                <option value="custom">Custom Quality (px)...</option>
+              </select>
+            </label>
+            <div id="meCustomQualityRow" class="custom-quality-inline hidden">
+              <input id="meCustomQualityInput" type="number" min="144" max="4320" step="10" placeholder="Custom height e.g. 540" />
+              <button id="meCustomQualityBtn" class="btn btn-primary btn-sm" type="button">Save</button>
+            </div>
+            <div class="resolver-workbench-actions">
+              <button id="meClearHistoryBtn" class="btn btn-danger btn-sm" type="button">Clear Watch History</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="downloadsSection" class="section hidden">
+      <div class="section-head">
+        <h2>Saved &amp; Downloads</h2>
+        <span id="downloadsCount" class="muted"></span>
+      </div>
+      <div id="downloadsList" class="downloads-list"></div>
+    </section>
+
+    <section id="resolversSection" class="section hidden">
+      <div class="section-head">
+        <div>
+          <h2>Connected Resolvers</h2>
+          <p id="resolversSubtitle" class="muted" style="margin:4px 0 0"></p>
+        </div>
+        <span id="resolversCount" class="muted"></span>
+      </div>
+
+      <div id="resolversGrid" class="resolvers-grid"></div>
+
+      <div class="resolver-workbench">
+        <div class="section-head" style="margin-bottom:14px">
+          <div>
+            <h3 style="margin:0">Resolve &amp; Stream</h3>
+            <p id="resolverHintText" class="muted" style="margin:4px 0 0">Select a provider and enter a media reference to resolve playable streams.</p>
+          </div>
+          <div class="resolver-workbench-actions">
+            <button id="resolverPrepareBtn" class="btn btn-secondary btn-sm hidden" type="button">Prepare Session</button>
+            <button id="resolverLoadServersBtn" class="btn btn-secondary btn-sm hidden" type="button">Load Servers</button>
+          </div>
+        </div>
+
+        <form id="resolverForm" class="form-stack" style="margin-top:0">
+          <div class="resolver-form-grid">
+            <label class="field">
+              <span>Provider</span>
+              <select id="resolverProviderSelect" name="provider" required></select>
+            </label>
+            <label class="field">
+              <span>Reference (ref / URL / ID)</span>
+              <input id="resolverRefInput" name="ref" type="text" required placeholder="e.g. movie/550" />
+            </label>
+            <label class="field" id="resolverSeasonField">
+              <span>Season</span>
+              <input id="resolverSeasonInput" name="season" type="number" min="1" placeholder="1" />
+            </label>
+            <label class="field" id="resolverEpisodeField">
+              <span>Episode</span>
+              <input id="resolverEpisodeInput" name="episode" type="number" min="1" placeholder="1" />
+            </label>
+          </div>
+
+          <div class="resolver-form-grid">
+            <label class="field" id="resolverServerField">
+              <span>Server (optional)</span>
+              <select id="resolverServerSelect" name="selected_server">
+                <option value="">Auto (Best Available)</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Preferred Quality</span>
+              <select id="resolverHeightSelect" name="preferred_height">
+                <option value="">Auto</option>
+                <option value="1080">1080p</option>
+                <option value="720" selected>720p</option>
+                <option value="480">480p</option>
+                <option value="360">360p</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Purpose</span>
+              <select id="resolverPurposeSelect" name="purpose">
+                <option value="playback" selected>Playback</option>
+                <option value="download">Download</option>
+              </select>
+            </label>
+            <div class="field" style="align-self:end">
+              <button id="resolverSubmitBtn" class="btn btn-primary" type="submit">Resolve Stream</button>
+            </div>
+          </div>
+
+          <div id="resolverStatus" class="form-status muted"></div>
+        </form>
+
+        <div id="resolverResultBox" class="resolver-result hidden">
+          <div class="resolver-result-head">
+            <div>
+              <strong id="resolverResultTitle">Resolved Streams</strong>
+              <span id="resolverResultMeta" class="muted" style="margin-left:10px"></span>
+            </div>
+            <button id="resolverSaveLibraryBtn" class="btn btn-secondary btn-sm" type="button">+ Save to Library</button>
+          </div>
+          <div id="resolverStreamsList" class="resolver-streams-list"></div>
+          <details id="resolverLogsDetails" class="resolver-logs hidden">
+            <summary class="muted">Resolver Logs</summary>
+            <pre id="resolverLogsPre"></pre>
+          </details>
+        </div>
+      </div>
+    </section>
+    </main>
+  </div>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="modal-backdrop" data-close="detailModal"></div>
+    <div class="modal-card detail-card">
+      <button class="modal-close" data-close="detailModal" type="button" aria-label="Close">&times;</button>
+      <div class="detail-body">
+        <img id="detailPoster" class="detail-poster" alt="" />
+        <div class="detail-info">
+          <div class="detail-meta-row">
+            <span id="detailBadge" class="pill"></span>
+            <span id="detailYear" class="muted"></span>
+            <span id="detailDuration" class="muted"></span>
+            <span id="detailRating" class="rating-pill"></span>
+          </div>
+          <h2 id="detailTitle"></h2>
+          <p id="detailGenres" class="muted"></p>
+          <p id="detailDesc" class="detail-desc"></p>
+          <div class="detail-actions">
+            <button id="detailPlayBtn" class="btn btn-primary" type="button">Play Now</button>
+            <button id="detailTrailerBtn" class="btn btn-secondary hidden" type="button">Watch Trailer</button>
+            <button id="detailWatchlistBtn" class="btn btn-secondary" type="button">+ My List</button>
+            <button id="detailDownloadBtn" class="btn btn-secondary" type="button" aria-haspopup="dialog" aria-controls="downloadQualityDialog">Download</button>
+            <button id="detailDeleteBtn" class="btn btn-danger hidden" type="button">Delete</button>
+          </div>
+          <div id="detailDubsWrap" class="detail-subblock hidden">
+            <span class="muted">Audio / Dubs:</span>
+            <div id="detailDubsList" class="chip-row"></div>
+          </div>
+          <div id="detailCastWrap" class="detail-subblock hidden">
+            <span class="muted">Cast &amp; Crew:</span>
+            <div id="detailCastList" class="chip-row"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="detailRecWrap" class="episodes-section hidden">
+        <h3 style="margin:0 0 12px">More Like This</h3>
+        <div id="detailRecGrid" class="rec-grid"></div>
+      </div>
+
+      <div id="episodesSection" class="episodes-section hidden">
+        <div class="episodes-header">
+          <div class="episodes-header-left">
+            <h3>Episodes</h3>
+            <button id="toggleAddEpBtn" class="btn btn-secondary btn-sm" type="button">+ Add Episode</button>
+          </div>
+          <div id="seasonTabs" class="season-tabs"></div>
+        </div>
+
+        <form id="addEpisodeForm" class="add-ep-form hidden">
+          <div class="field-row">
+            <label class="field">
+              <span>Season #</span>
+              <input name="season" type="number" min="1" value="1" required />
+            </label>
+            <label class="field">
+              <span>Episode # (auto if blank)</span>
+              <input name="number" type="number" min="1" placeholder="Auto" />
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span>Episode Title</span>
+              <input name="title" type="text" required placeholder="e.g. The Awakening" />
+            </label>
+            <label class="field">
+              <span>Duration</span>
+              <input name="duration" type="text" placeholder="e.g. 24m" />
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span>Upload Video File (optional)</span>
+              <input id="epVideoFileInput" type="file" accept=".mp4,.webm,.mkv,.mov,.m4v,video/*" />
+            </label>
+            <label class="field">
+              <span>Or Stream URL (.mp4 / .webm / .m3u8)</span>
+              <input name="streamUrl" type="url" placeholder="https://example.com/episode.m3u8" />
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">
+              <span>Subtitle File (.vtt / .srt)</span>
+              <input id="epSubFileInput" type="file" accept=".vtt,.srt" />
+            </label>
+            <label class="field">
+              <span>Or Subtitle URL (.vtt / .srt)</span>
+              <input name="subtitleUrl" type="url" placeholder="https://example.com/subs.vtt" />
+            </label>
+          </div>
+          <label class="field">
+            <span>Description (optional)</span>
+            <input name="description" type="text" placeholder="Short episode summary..." />
+          </label>
+          <div class="form-actions">
+            <span id="addEpStatus" class="muted" style="margin-right:auto"></span>
+            <button type="button" id="cancelAddEpBtn" class="btn btn-secondary btn-sm">Cancel</button>
+            <button type="submit" id="submitAddEpBtn" class="btn btn-primary btn-sm">Save Episode</button>
+          </div>
+        </form>
+
+        <div id="episodesList" class="episodes-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Video Player Modal -->
+  <div id="playerModal" tabindex="-1" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="playerTitle">
+    <div class="modal-backdrop" data-close="playerModal"></div>
+    <div class="modal-card player-card">
+      <div class="player-header">
+        <button id="playerBackBtn" class="btn btn-secondary btn-sm" type="button" title="Back">
+          <svg viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+          Back
+        </button>
+        <div class="player-heading">
+          <div class="player-title-row">
+            <h3 id="playerTitle">Now Playing</h3>
+            <span id="playerFormatBadge" class="pill hidden">MP4</span>
+          </div>
+          <p id="playerSubtitle" class="muted"></p>
+        </div>
+        <label class="player-audio" for="audioSelect">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 15v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="12" width="5" height="9" rx="2"/><rect x="16" y="12" width="5" height="9" rx="2"/></svg>
+          <span>Audio / Dub</span>
+          <select id="audioSelect" aria-label="Audio / Dub" class="select-sm" disabled><option>Default</option></select>
+        </label>
+        <div class="player-header-actions">
+        <select id="subtitleSelect" class="select-sm hidden" aria-label="Subtitle language"></select>
+        <button id="subtitleBtn" class="btn btn-secondary btn-sm hidden" type="button">CC Off</button>
+        <button id="pipBtn" class="btn btn-secondary btn-sm" type="button" title="Picture-in-Picture / Background Play">PiP</button>
+        <select id="speedSelect" class="select-sm" aria-label="Playback speed">
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+          <option value="2">2x</option>
+        </select>
+        <button id="nextEpisodeBtn" class="btn btn-secondary btn-sm hidden" type="button">Next Episode &rarr;</button>
+        </div>
+        <button class="modal-close-inline" data-close="playerModal" type="button" aria-label="Close player">&times;</button>
+      </div>
+      <div class="player-layout" id="playerLayout">
+        <div class="player-stage">
+          <div class="video-wrap">
+            <video id="videoPlayer" controls playsinline preload="metadata" crossorigin="anonymous"></video>
+            <div id="upNextOverlay" class="up-next-overlay hidden">
+              <div>
+                <div class="muted">Up Next in <span id="upNextCountdown">5</span>s</div>
+                <strong id="upNextLabel"></strong>
+              </div>
+              <div class="up-next-actions">
+                <button id="upNextPlayBtn" class="btn btn-primary btn-sm" type="button">Play Now</button>
+                <button id="upNextCancelBtn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+              </div>
+            </div>
+            <div id="playerErrorBanner" class="player-error hidden">
+              <p id="playerErrorText">Stream failed to load.</p>
+              <button id="playerRetryBtn" class="btn btn-primary btn-sm" type="button">Retry Stream</button>
+            </div>
+          </div>
+          <div class="player-quality-bar">
+            <div id="playerQualityBar" class="player-playback-controls hidden">
+              <span class="muted">Quality:</span>
+              <div id="playerQualityPills" class="chip-row"></div>
+            </div>
+            <button id="playerDownloadBtn" class="btn btn-primary btn-sm" type="button" aria-haspopup="dialog" aria-controls="downloadQualityDialog">
+              <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+              Download
+            </button>
+          </div>
+          <div class="player-footer">
+            <p class="player-hint muted">Shortcuts: Space (Play/Pause) &bull; &larr;/&rarr; (Seek 10s) &bull; F (Fullscreen) &bull; M (Mute) &bull; C (Subtitles)</p>
+          </div>
+        </div>
+
+        <aside id="playerEpisodesPanel" class="player-episodes-panel hidden">
+          <div class="player-ep-head">
+            <strong>Episodes</strong>
+            <select id="playerSeasonSelect" class="select-sm" aria-label="Select season"></select>
+          </div>
+          <div id="playerEpisodesList" class="player-episodes-list"></div>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Media Modal -->
+  <div id="addModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
+    <div class="modal-backdrop" data-close="addModal"></div>
+    <div class="modal-card add-card">
+      <button class="modal-close" data-close="addModal" type="button" aria-label="Close">&times;</button>
+      <h2 id="addModalTitle">Add Movie or Series</h2>
+      <p class="muted">Upload a local video file (.mp4, .webm, .mkv) or paste a direct stream URL.</p>
+      <form id="addMediaForm" class="form-stack">
+        <label class="field">
+          <span>Title</span>
+          <input name="title" type="text" required placeholder="e.g. Inception" />
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Type</span>
+            <select name="type" id="addTypeSelect">
+              <option value="movie">Movie</option>
+              <option value="series">Series</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Category</span>
+            <select name="category">
+              <option value="Movie">Movie</option>
+              <option value="TV">Series / TV</option>
+              <option value="Anime">Anime</option>
+              <option value="ShortTV">ShortTV</option>
+              <option value="Kids">Kids</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Year</span>
+            <input name="year" type="number" value="2026" min="1950" max="2035" />
+          </label>
+          <label class="field">
+            <span>Genres (comma separated)</span>
+            <input name="genres" type="text" placeholder="Action, Sci-Fi" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Upload Video File (optional)</span>
+          <input id="videoFileInput" type="file" accept=".mp4,.webm,.mkv,.mov,.m4v,video/*" />
+        </label>
+
+        <label class="field">
+          <span>Or Direct Stream URL (.mp4 / .webm / .m3u8 HLS)</span>
+          <input name="streamUrl" id="streamUrlInput" type="url" placeholder="https://example.com/stream.m3u8 or video.mp4" />
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span>Poster Image URL (optional)</span>
+            <input name="poster" type="url" placeholder="https://example.com/poster.jpg" />
+          </label>
+          <label class="field">
+            <span>Subtitle URL (.vtt / .srt)</span>
+            <input name="subtitleUrl" type="url" placeholder="https://example.com/subs.vtt" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>Or Upload Subtitle File (.vtt / .srt, optional)</span>
+          <input id="subFileInput" type="file" accept=".vtt,.srt" />
+        </label>
+
+        <label class="field">
+          <span>Description</span>
+          <textarea name="description" rows="2" placeholder="Short synopsis..."></textarea>
+        </label>
+
+        <div id="addFormStatus" class="form-status muted"></div>
+
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" data-close="addModal">Cancel</button>
+          <button type="submit" id="addSubmitBtn" class="btn btn-primary">Save &amp; Add</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Staff / Actor Filmography Modal -->
+  <div id="staffModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="staffModalTitle">
+    <div class="modal-backdrop" data-close="staffModal"></div>
+    <div class="modal-card detail-card" style="padding:24px">
+      <button class="modal-close" data-close="staffModal" type="button" aria-label="Close">&times;</button>
+      <h2 id="staffModalTitle" style="margin:0 0 6px">Cast &amp; Crew</h2>
+      <p id="staffModalBio" class="muted" style="margin:0 0 16px"></p>
+      <div id="staffGrid" class="rec-grid"></div>
+    </div>
+  </div>
+
+  <dialog id="downloadQualityDialog" class="download-quality" aria-labelledby="downloadQualityHeading" aria-describedby="downloadMediaLabel">
+    <div class="download-quality-head">
+      <h3 id="downloadQualityHeading">Download quality</h3>
+      <button type="button" id="closeDownloadQuality" class="modal-close-inline" aria-label="Close download options">&times;</button>
+    </div>
+    <p id="downloadMediaLabel"></p>
+    <section id="downloadEpisodePicker" aria-label="Select episodes" hidden>
+      <div id="pickSeason" role="group" aria-label="Season"></div>
+      <div class="download-pick-head pick-toggles">
+        <label><input id="pickAll" type="checkbox" /> All in season</label>
+        <label id="pickSeriesLabel"><input id="pickSeries" type="checkbox" /> Entire series</label>
+      </div>
+      <div id="pickEpisodes"></div>
+      <div id="pickPages" class="download-pick-head" hidden>
+        <button class="btn btn-secondary btn-sm" id="pickPrev" type="button">Previous</button>
+        <span id="pickPage"></span>
+        <button class="btn btn-secondary btn-sm" id="pickNext" type="button">Next</button>
+      </div>
+      <div class="download-pick-head">
+        <span id="pickCount" aria-live="polite"></span>
+        <button type="button" id="pickClear">Clear selection</button>
+      </div>
+    </section>
+    <div id="downloadQualityList" role="radiogroup" aria-label="Video quality"></div>
+    <p id="downloadQualityStatus" role="status" class="muted"></p>
+    <button id="confirmPlayerDownload" type="button" class="btn btn-primary" disabled>
+      <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      <span>Download</span>
+    </button>
+  </dialog>
+  <aside id="downloadProgress" class="download-progress hidden" aria-label="Download progress">
+    <div>
+      <strong id="downloadTitle"></strong>
+      <p id="downloadStatus" class="muted" role="status"></p>
+      <p id="downloadMissing" class="muted" hidden></p>
+      <progress id="downloadMeter" aria-label="Episodes saved"></progress>
+    </div>
+    <button type="button" id="downloadCancel" class="btn btn-secondary btn-sm">Cancel</button>
+  </aside>
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="/config.js"></script>
+  <script src="/vendor/hls.min.js"></script>
+  <script src="/vendor/dash.all.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

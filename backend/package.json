@@ -1,0 +1,12 @@
+{
+  "name": "burner-backend",
+  "version": "1.0.0",
+  "description": "Standalone Backend API, Proxy & Multi-Provider Resolvers Server",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

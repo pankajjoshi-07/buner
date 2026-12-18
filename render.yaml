@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: burner-backend
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: ""
+    startCommand: "node server.js"
+    healthCheckPath: /api/health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: CORS_ORIGIN
+        value: "*"
