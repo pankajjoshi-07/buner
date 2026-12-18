@@ -13,7 +13,7 @@
   }
 
   var saved = localStorage.getItem('burner.api_base') || '';
-  var resolved = (DEFAULT_API_BASE_URL || saved).replace(/\/+$/, '');
+  var resolved = (saved || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
 
   window.APP_CONFIG = Object.assign(
     {
