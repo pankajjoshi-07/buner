@@ -1,8 +1,8 @@
 (function initAppConfig() {
   // When deploying frontend separately (Vercel / Netlify / Cloudflare Pages),
   // paste your deployed backend URL here (no trailing slash), e.g.:
-  // var DEFAULT_API_BASE_URL = 'https://your-backend.onrender.com';
-  var DEFAULT_API_BASE_URL = 'https://buner-1.onrender.com';
+  // Render fallback: 'https://buner-1.onrender.com'
+  var DEFAULT_API_BASE_URL = 'https://pichunter-phases-graphical-imaging.trycloudflare.com';
 
   var params = new URLSearchParams(window.location.search);
   var queryApi = params.get('api');
