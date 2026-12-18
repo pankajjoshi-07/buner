@@ -1077,6 +1077,7 @@ async function preparePlayer(item, seasonNumber, episode, resumeAt, preferredHei
     : item.resolver;
   let sources = media.sources?.length ? [...media.sources] : media.streamUrl ? [{ label: 'Primary', url: media.streamUrl }] : [];
   let url = media.streamUrl || sources[0]?.url;
+  let resolvedMode = '';
   if (resolver && (!url || url.startsWith('/api/resolvers/proxy') || resolver.autoRefresh)) {
     const body = { ...resolver, title: item.title, type: item.type, year: item.year };
     if (preferredHeight || (!body.preferred_height && state.preferredHeight)) {
@@ -1084,6 +1085,7 @@ async function preparePlayer(item, seasonNumber, episode, resumeAt, preferredHei
     }
     try {
       const resolved = await resolveStreamCached(body);
+      resolvedMode = String(resolved?.mode || '');
       const mapped = mapResolvedStreamsToSources(resolved);
       if (mapped.length) {
         sources = mapped;
@@ -1119,6 +1121,7 @@ async function preparePlayer(item, seasonNumber, episode, resumeAt, preferredHei
     subtitle: ep ? 'Season ' + season.season + ' • Episode ' + ep.number + ': ' + ep.title
                  : [item.year, item.category].filter(Boolean).join(' • '),
     streamUrl: url, sources, subtitleUrl: media.subtitleUrl || '', resumeAt,
+    resolveMode: typeof resolvedMode !== 'undefined' ? resolvedMode : '',
     seasonNumber: season?.season, episode: ep,
     dubAudioByLang,
     nextCtx: ep ? getNextEpisodeContext(item, season.season, ep.id) : null
@@ -1349,8 +1352,11 @@ function attachDubSyncAudio(ctx, dubSrc) {
   clearDubSyncAudio();
 
   const video = els.videoPlayer;
-  const audio = new Audio(dubSrc.url);
+  const audio = document.createElement('video');
+  audio.playsInline = true;
+  audio.crossOrigin = 'anonymous';
   audio.preload = 'auto';
+  audio.src = dubSrc.url;
 
   const silencedViaGain = setVideoNativeAudioGain(0);
   if (silencedViaGain) {
@@ -1623,13 +1629,16 @@ async function switchPlayerAudio() {
   }
   const dub = choice.dub;
   if (!dub) return;
+  if (state.videoAudioCtx?.state === 'suspended') {
+    state.videoAudioCtx.resume().catch(() => {});
+  }
   const request = ++playerRequest;
   ctx.audioBusy = true;
   ctx.preferNativeStreamAudio = false;
   clearUpNextCountdown();
   renderPlayerAudio(ctx);
   try {
-    const res = await api('/api/items/' + encodeURIComponent(dub.id));
+    const res = await fetchItemDetailsCached(dub.id);
     if (request !== playerRequest) return;
     const item = res.item;
     if (!item || item.id !== dub.id || item.type !== ctx.item.type) throw new Error('Unavailable version');
@@ -1648,6 +1657,10 @@ async function switchPlayerAudio() {
     const isCompanionStream = Boolean(source?.companion || adaptiveSource(source || {}));
     const next = await preparePlayer(item, ctx.seasonNumber, episode, 0, height);
     if (request !== playerRequest || state.playingContext !== ctx) return;
+    if (next.resolveMode === 'hd_fallback') {
+      showToast(`${dubLabel(dub)} CDN is blocked on cloud backend — use localhost backend for dubbed audio`);
+      return;
+    }
     ctx.dubAudioByLang = { ...(ctx.dubAudioByLang || {}), ...(next.dubAudioByLang || {}) };
     const langKey = audioKey(dub.lanCode) || audioKey(dubLabel(dub));
     const directDub = (next.sources || []).find(s => !s.companion && !adaptiveSource(s) && s.url);
