@@ -351,7 +351,21 @@ function prefetchPlayable(item, seasonNumber = null, episode = null) {
 }
 
 async function api(url, options = {}) {
-  const res = await fetch(apiUrl(url), options);
+  let res;
+  try {
+    res = await fetch(apiUrl(url), options);
+    if ((res.status === 530 || res.status === 502) && window.APP_CONFIG?.FALLBACK_API_BASE_URL && getApiBase() !== window.APP_CONFIG.FALLBACK_API_BASE_URL) {
+      throw new Error('Tunnel unavailable');
+    }
+  } catch (err) {
+    const fallback = String(window.APP_CONFIG?.FALLBACK_API_BASE_URL || '').trim().replace(/\/+$/, '');
+    if (fallback && getApiBase() && getApiBase() !== fallback) {
+      window.APP_CONFIG.API_BASE_URL = fallback;
+      res = await fetch(apiUrl(url), options);
+    } else {
+      throw err;
+    }
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);
