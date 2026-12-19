@@ -361,6 +361,7 @@ async function api(url, options = {}) {
     const fallback = String(window.APP_CONFIG?.FALLBACK_API_BASE_URL || '').trim().replace(/\/+$/, '');
     if (fallback && getApiBase() && getApiBase() !== fallback) {
       window.APP_CONFIG.API_BASE_URL = fallback;
+      try { localStorage.removeItem('burner.api_base'); } catch {}
       res = await fetch(apiUrl(url), options);
     } else {
       throw err;
