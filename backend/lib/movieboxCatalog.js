@@ -190,7 +190,7 @@ async function mbRequest(method, reqPath, queryParams = [], bodyObj = null) {
   return res.json.data;
 }
 
-async function h5Request(method, reqPath, bodyObj = null) {
+async function h5Request(method, reqPath, bodyObj = null, extraHeaders = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
@@ -200,7 +200,8 @@ async function h5Request(method, reqPath, bodyObj = null) {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
         Accept: 'application/json',
         Referer: 'https://movie-box.co/',
-        ...(bodyObj ? { 'Content-Type': 'application/json' } : {})
+        ...(bodyObj ? { 'Content-Type': 'application/json' } : {}),
+        ...extraHeaders
       },
       body: bodyObj ? JSON.stringify(bodyObj) : undefined,
       signal: controller.signal
@@ -554,12 +555,20 @@ async function searchCatalog(query, page = 1) {
     return setCached(cacheKey, { items, pager: data?.pager || null });
   } catch (err) {
     try {
-      const h5Data = await h5Request('POST', '/wefeed-h5api-bff/subject/search', {
-        keyword: q,
-        page: pageNum,
-        perPage: 20,
-        subjectType: 0
-      });
+      const h5Data = await h5Request(
+        'POST',
+        '/wefeed-h5api-bff/subject/search',
+        {
+          keyword: q,
+          page: pageNum,
+          perPage: 20,
+          subjectType: 0
+        },
+        {
+          Origin: 'https://h5.aoneroom.com',
+          Referer: 'https://h5.aoneroom.com/'
+        }
+      );
       const seenH5 = new Set();
       const h5Items = [];
       for (const sub of h5Data?.items || []) {
