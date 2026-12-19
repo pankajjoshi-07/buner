@@ -936,8 +936,8 @@ async function handleApi(req, res, urlObj) {
       });
       const rawStreams = Array.isArray(result.streams) ? result.streams : [];
       const playableStreams = await filterPlayableStreams(rawStreams);
-      if (rawStreams.length > 0 && playableStreams.length === 0 && (providerId === 'moviebox' || providerId === 'moviebox_shorttv')) {
-        throw new Error('Upstream MovieBox CDN blocked from server IP');
+      if (playableStreams.length === 0 && (providerId === 'moviebox' || providerId === 'moviebox_shorttv')) {
+        throw new Error('Upstream MovieBox CDN unavailable from server IP');
       }
       const streams = (playableStreams.length ? playableStreams : rawStreams)
         .map((stream) => {
@@ -1044,16 +1044,37 @@ async function handleApi(req, res, urlObj) {
           }
         })();
 
-        const [mbStreams, cinezoStreams, embed2Streams] = await Promise.all([
+        const [mbStreams, vidlinkStreams, cinezoStreams, embed2Streams] = await Promise.all([
           mbTask,
-          tryFast({ ...body, selected_server: 'cinezo' }, '1080p', 'cinezo HD', 15000).then((list) =>
-            list.map((s) => ({ ...s, companion: true }))
+          tryFast({ ...body, selected_server: 'vidlinkpro' }, '480p', 'vidlinkpro HD', 12000).then((list) =>
+            list.map((s) => ({
+              ...s,
+              codecs:
+                Array.isArray(s.codecs) && s.codecs.length
+                  ? s.codecs
+                  : /h265|hevc|hev1/i.test(String(s.url || ''))
+                    ? ['h265']
+                    : [],
+              companion: true
+            }))
+          ),
+          tryFast({ ...body, selected_server: 'cinezo' }, '1080p', 'cinezo HD', 12000).then((list) =>
+            list.map((s) => ({
+              ...s,
+              codecs:
+                Array.isArray(s.codecs) && s.codecs.length
+                  ? s.codecs
+                  : /h265|hevc|hev1/i.test(String(s.url || ''))
+                    ? ['h265']
+                    : [],
+              companion: true
+            }))
           ),
           tryFast({ ...body, selected_server: '2embed' }, '720p', '2embed HD', 2500).then((list) =>
             list.map((s) => ({ ...s, companion: true }))
           )
         ]);
-        const fastCombined = [...mbStreams, ...cinezoStreams, ...embed2Streams];
+        const fastCombined = [...mbStreams, ...vidlinkStreams, ...cinezoStreams, ...embed2Streams];
         if (fastCombined.length > 0) {
           result = { provider: '67movies', streams: fastCombined, mode: 'fast_netflix_hd' };
         }
@@ -1070,8 +1091,8 @@ async function handleApi(req, res, urlObj) {
       }
       const rawStreams = Array.isArray(result.streams) ? result.streams : [];
       const playableStreams = await filterPlayableStreams(rawStreams);
-      if (rawStreams.length > 0 && playableStreams.length === 0 && (providerId === 'moviebox' || providerId === 'moviebox_shorttv')) {
-        throw new Error('Upstream MovieBox CDN blocked from server IP');
+      if (playableStreams.length === 0 && (providerId === 'moviebox' || providerId === 'moviebox_shorttv')) {
+        throw new Error('Upstream MovieBox CDN unavailable from server IP');
       }
       const finalRaw = playableStreams.length ? playableStreams : rawStreams;
       const streams = attachFreshProxyUrls(finalRaw);

@@ -553,6 +553,28 @@ async function searchCatalog(query, page = 1) {
 
     return setCached(cacheKey, { items, pager: data?.pager || null });
   } catch (err) {
+    try {
+      const h5Data = await h5Request('POST', '/wefeed-h5api-bff/subject/search', {
+        keyword: q,
+        page: pageNum,
+        perPage: 20,
+        subjectType: 0
+      });
+      const seenH5 = new Set();
+      const h5Items = [];
+      for (const sub of h5Data?.items || []) {
+        const norm = normalizeSubject(sub, 'Movie', false);
+        if (norm && !seenH5.has(norm.subjectId)) {
+          seenH5.add(norm.subjectId);
+          h5Items.push(norm);
+        }
+      }
+      if (h5Items.length > 0) {
+        return setCached(cacheKey, { items: h5Items, pager: h5Data?.pager || null });
+      }
+    } catch {
+      // Fall through to local tab matching if H5 search fails
+    }
     const cleanQ = q.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
     const tabBatches = await Promise.all([
       getTabCatalog('Home', 1).catch(() => ({ items: [] })),

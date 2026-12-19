@@ -1270,6 +1270,13 @@ async function resolveHdCompanionStreams({ title, type = 'movie', year = null, s
         .filter((s) => s && s.url)
         .map((s) => ({
           ...s,
+          codecs:
+            Array.isArray(s.codecs) && s.codecs.length
+              ? s.codecs
+              : /h265|hevc|hev1/i.test(String(s.url || ''))
+                ? ['h265']
+                : [],
+          companion: true,
           quality:
             !s.quality || /^auto$/i.test(String(s.quality).trim())
               ? defaultQualityLabel
@@ -1281,12 +1288,13 @@ async function resolveHdCompanionStreams({ title, type = 'movie', year = null, s
     }
   };
 
-  const [cinezoStreams, embed2Streams] = await Promise.all([
-    tryServer('cinezo', '1080p', 16000),
+  const [vidlinkStreams, cinezoStreams, embed2Streams] = await Promise.all([
+    tryServer('vidlinkpro', '480p', 12000),
+    tryServer('cinezo', '1080p', 12000),
     tryServer('2embed', '720p', 2500)
   ]);
 
-  const combined = [...cinezoStreams, ...embed2Streams];
+  const combined = [...vidlinkStreams, ...cinezoStreams, ...embed2Streams];
   const payload = {
     tmdbId: match.tmdbId,
     tmdbTitle: match.title,

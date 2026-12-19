@@ -1031,6 +1031,12 @@ function mapResolvedStreamsToSources(resolved) {
   const streams = Array.isArray(resolved?.streams) ? resolved.streams : [];
   const preferred = Number(state.preferredHeight) || 0;
   const supportsDash = Boolean(window.dashjs);
+  const probeVideo = typeof document !== 'undefined' ? document.createElement('video') : null;
+  const supportsHevc = Boolean(
+    probeVideo &&
+      (probeVideo.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"') ||
+        probeVideo.canPlayType('video/mp4; codecs="hev1.1.6.L93.B0"'))
+  );
   const enriched = streams
     .filter((st) => {
       if (!st || !(st.proxyUrl || st.url)) return false;
@@ -1045,6 +1051,8 @@ function mapResolvedStreamsToSources(resolved) {
       const isMp4 = t === 'mp4';
       const isHls = t === 'hls';
       const isDash = t === 'dash';
+      const codecsList = Array.isArray(st.codecs) ? st.codecs.join(',') : String(st.codecs || '');
+      const isHevc = /h265|hevc|hev1|hvc1/i.test(`${st.url || ''} ${codecsList}`);
       return {
         label: `${qualityText.toUpperCase()} (${st.server || resolved.provider || idx + 1}${isDash ? ' DASH' : ''})`,
         quality: qualityText,
@@ -1055,6 +1063,7 @@ function mapResolvedStreamsToSources(resolved) {
         isMp4,
         isHls,
         isDash,
+        isHevc,
         companion: Boolean(st.companion),
         audioLanguage: sourceAudio(st)?.key || '',
         streamId: st.id || '',
@@ -1063,6 +1072,7 @@ function mapResolvedStreamsToSources(resolved) {
     });
 
   enriched.sort((a, b) => {
+    if (!supportsHevc && a.isHevc !== b.isHevc) return a.isHevc ? 1 : -1;
     if (preferred) {
       const aMatch = a.height === preferred ? 1 : 0;
       const bMatch = b.height === preferred ? 1 : 0;
